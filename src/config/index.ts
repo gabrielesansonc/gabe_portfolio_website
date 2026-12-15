@@ -7,7 +7,7 @@ export const SITE_CONFIG: SiteConfig = {
    `Data Scientist in Atlanta, USA. 
 
 
-    Currenlty working at Visa Consulting and Analytics team helping Visa merchants clients with actionable insights from VisaNet data.`,
+    Currently working at Visa Consulting and Analytics team helping Visa merchants clients with actionable insights from VisaNet data.`,
   lang: "en",
   siteLogo: "/gabe_mini.png",
   navLinks: [
@@ -30,7 +30,7 @@ export const SITE_CONTENT: SiteContent = {
     name: "Gabriel Sanson",
     specialty: "Data Scientist",
     summary:
-      "Data Scientist in Atlanta, USA.\nCurrenlty working at Visa Consulting and Analytics team helping Visa merchants clients with actionable insights from VisaNet data.",
+      "Data Scientist in Atlanta, USA.\nCurrently working at Visa Consulting and Analytics team helping Visa merchants clients with actionable insights from VisaNet data.",
     email: "gabrielesansonc@gmail.com",
   },
   experience: [
@@ -85,6 +85,7 @@ export const SITE_CONTENT: SiteContent = {
       linkPreview: "https://world-cup-simulator-nine.vercel.app",
       linkSource: "https://github.com/gabrielesansonc/world_cup_simulator",
       image: "/wc.png",
+      deskSpot: "trophy",
     },
     {
       name: "Demystifying xG in Football",
@@ -92,6 +93,7 @@ export const SITE_CONTENT: SiteContent = {
       linkPreview: "https://demistifying-xg-viz.vercel.app",
       linkSource: "https://github.com/gabrielesansonc/demistifying_xg_viz",
       image: "/xg.png",
+      deskSpot: "ball",
     },
     {
       name: "Football Match Outcome Predictor",
@@ -99,6 +101,7 @@ export const SITE_CONTENT: SiteContent = {
       linkPreview: "https://epl-laliga-match-predictor.vercel.app",
       linkSource: "https://github.com/gabrielesansonc/epl_laliga_match_predictor",
       image: "/predictions.png",
+      deskSpot: "ball",
     },
     {
       name: "Portfolio Risk-Return Simulator",
@@ -106,6 +109,7 @@ export const SITE_CONTENT: SiteContent = {
       linkPreview: "https://gabrielesansonc.github.io/ModernPortfolioTheoryViz/",
       linkSource: "https://github.com/gabrielesansonc/ModernPortfolioTheoryViz",
       image: "/portfolio.png",
+      deskSpot: "monitor",
     },
     // {
     //   name: "Wine Preference Predictive Calculator",
@@ -120,6 +124,7 @@ export const SITE_CONTENT: SiteContent = {
       linkPreview: "https://gabrielesansonc.github.io/market_simulation/",
       linkSource: "https://github.com/gabrielesansonc/market_simulation",
       image: "/kalshi.png",
+      deskSpot: "monitor",
     },
   ],
   about: {

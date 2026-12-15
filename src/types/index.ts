@@ -36,6 +36,8 @@ export interface ProjectProps {
   image: string;
   linkPreview?: string;
   linkSource?: string;
+  /** Where the project lives on the desk page. Defaults to the curved monitor. */
+  deskSpot?: "trophy" | "ball" | "monitor";
 }
 
 export interface AboutProps {
