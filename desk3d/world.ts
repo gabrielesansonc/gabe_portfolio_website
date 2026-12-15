@@ -687,9 +687,25 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   pick("plant", plant);
 
   // ---------- Ball under the desk ----------
-  const ball = mesh(new THREE.SphereGeometry(0.11, 64, 48), new THREE.MeshPhysicalMaterial({ color: "#ffffff", map: ballTex(), roughness: 0.4, clearcoat: 0.7, clearcoatRoughness: 0.25 }));
+  const ball = mesh(new THREE.SphereGeometry(0.11, 64, 48), new THREE.MeshPhysicalMaterial({ color: "#ffffff", map: ballTex(), bumpScale: 1.2, roughness: 0.38, clearcoat: 0.8, clearcoatRoughness: 0.2 }));
   const ballHome = V(0.32, 0.11, 0.04);
   ball.position.copy(ballHome);
+  {
+    // The 2026 World Cup ball's look (made by desk3d/ball-trionda.py).
+    const bm = ball.material as THREE.MeshPhysicalMaterial;
+    const tl = new THREE.TextureLoader();
+    const [map, bump] = await Promise.all([
+      tl.loadAsync("/desk/ball-trionda.webp").catch(() => null),
+      tl.loadAsync("/desk/ball-trionda-bump.webp").catch(() => null),
+    ]);
+    if (map) {
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 8;
+      bm.map = map;
+    }
+    if (bump) bm.bumpMap = bump;
+    bm.needsUpdate = true;
+  }
   scene.add(ball);
   pick("projects", ball);
   const ballShadow = new THREE.Mesh(new THREE.CircleGeometry(0.13, 32), new THREE.MeshBasicMaterial({ map: glow, color: "#000000", transparent: true, opacity: 0.5, depthWrite: false }));
@@ -776,6 +792,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   const diplomas = new THREE.Group();
   const diplomaSpots: THREE.Vector3[] = [];
   const frameWood = std("#2b1d14", 0.55);
+  const schoolLogos = await Promise.all(content.education.map((d) => (d.logo ? loadImg(`/desk/logo-${d.logo}.webp`) : Promise.resolve(null))));
   content.education.forEach((d, i) => {
     const g = new THREE.Group();
     const n = content.education.length;
@@ -786,7 +803,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     matD.position.z = 0.0225;
     g.add(matD);
     // The diploma itself is lit like a screen so its text stays sharp and readable.
-    const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.3), new THREE.MeshBasicMaterial({ map: diplomaTex(d), color: "#f2ece0" }));
+    const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.3), new THREE.MeshBasicMaterial({ map: diplomaTex(d, schoolLogos[i]), color: "#f2ece0" }));
     paper.position.z = 0.023;
     g.add(paper);
     diplomaSpots.push(g.position.clone().add(V(0, 0, 0.03)));
@@ -805,20 +822,28 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   scene.add(picLight, picLight.target);
 
   // ---------- Section titles that the camera flies past ----------
-  const titles = new Map<string, { mesh: THREE.Mesh; aspect: number }>();
+  const titles = new Map<string, { mesh: THREE.Mesh; aspect: number; frac: number; plate: THREE.Mesh }>();
   sceneIds.forEach((id, i) => {
     const text = content.titles[id];
     if (!text || i === 0) return;
     const accent = id === "projects" ? BRAND.orange : id === "finance" ? BRAND.yellow : id === "education" ? BRAND.lime : BRAND.blue;
-    const { tex, aspect } = titleTex(text, String(i + 1).padStart(2, "0"), accent);
+    const { tex, aspect, frac, plate: plateTex } = titleTex(text, String(i + 1).padStart(2, "0"), accent);
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1 / aspect),
       new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, opacity: 0 }),
     );
     m.renderOrder = 999;
     m.visible = false;
+    // The plate is a child so it moves and scales with the title.
+    const plate = new THREE.Mesh(
+      new THREE.PlaneGeometry(frac, 0.82 / aspect),
+      new THREE.MeshBasicMaterial({ map: plateTex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, opacity: 0 }),
+    );
+    plate.position.set(0, -0.02 / aspect, -0.001);
+    plate.renderOrder = 998;
+    m.add(plate);
     scene.add(m);
-    titles.set(id, { mesh: m, aspect });
+    titles.set(id, { mesh: m, aspect, frac, plate });
   });
 
   // ---------- Dust in the light ----------
@@ -889,7 +914,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   const shots: Record<string, Shot> = {
     top: { focus: V(0.0, 0.94, -0.12), dir: V(0, 0.3, 1).normalize(), halfW: 0.95, halfH: 0.5, accent: BRAND.blue },
     about: { focus: V(0.63, TOP + 0.225, -0.16), dir: frameNormal.clone().add(V(-0.04, 0.12, 0.12)).normalize(), halfW: 0.2, halfH: 0.19, via: [V(0.55, 1.2, 0.95)], accent: BRAND.blue },
-    experience: { focus: bothCenter, dir: V(0.02, 0.06, 1).normalize(), halfW: 0.56, halfH: 0.31, via: [V(0.3, 1.2, 0.9)], accent: BRAND.blue },
+    experience: { focus: bothCenter.clone().add(V(0, 0.05, 0)), dir: V(0.02, 0.06, 1).normalize(), halfW: 0.6, halfH: 0.34, via: [V(0.3, 1.2, 0.9)], accent: BRAND.blue },
     projects: { focus: cardsAt.clone().add(V(0, -0.06, 0)), dir: V(-0.08, 0.2, 1).normalize(), halfW: 0.31, halfH: 0.2, via: [V(0.05, 0.95, 0.75), V(0.25, 0.42, 0.95)], accent: BRAND.orange },
     finance: { focus: phonePos, dir: V(-0.05, 0.8, 0.6).normalize(), halfW: 0.06, halfH: 0.1, via: [V(-0.05, 0.75, 0.9)], accent: BRAND.yellow },
     education: { focus: (diplomaSpots[0] ?? diplomaCenter).clone(), dir: V(0, 0, 1), halfW: 0.25, halfH: 0.19, via: [V(-0.2, 1.3, 0.7)], accent: BRAND.lime },
@@ -1154,25 +1179,64 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       chromeTex.needsUpdate = true;
     }
 
-    // Section title for the stop you're heading to.
+    // Section titles: each one flies in on the way to its stop, then settles
+    // at the top left of the view and stays there while you're in that section.
+    camera.updateMatrixWorld();
+    const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const halfW = halfH * camera.aspect;
+    const narrow = camera.aspect < 1;
     for (const [id, tt] of titles) {
-      const on = f.ia !== f.ib && f.t > 0 && f.t < 1 && sceneIds[f.ib] === id && !f.reduced;
+      const idx = sceneIds.indexOf(id);
+      const arriving = f.ia !== f.ib && f.ib === idx && f.t > 0;
+      const here = f.ia === idx;
+      const on = arriving || here;
       tt.mesh.visible = on;
       if (!on) continue;
-      // The title sits on the line of sight and the camera flies through it.
+      const mat = tt.mesh.material as THREE.MeshBasicMaterial;
+      // Docked spot, in camera space at depth 1 (the title ignores depth).
+      const w = 2 * halfW * (narrow ? 0.64 : 0.27);
+      const h = w / tt.aspect;
+      const topPad = ((narrow ? 132 : 84) / vh) * 2 * halfH;
+      const leftPad = ((narrow ? 18 : 40) / vw) * 2 * halfW;
+      // Line the plate's left edge up with the page margin.
+      const dockPos = V(-halfW + leftPad + w / 2 - (w * (1 - tt.frac)) / 2, halfH - topPad - h / 2, -1).applyMatrix4(camera.matrixWorld);
+      const plateMat = tt.plate.material as THREE.MeshBasicMaterial;
+      if (here) {
+        tt.mesh.position.copy(dockPos);
+        tt.mesh.quaternion.copy(camera.quaternion);
+        tt.mesh.scale.setScalar(w);
+        mat.opacity = f.t > 0 && f.ib !== idx ? 1 - smooth01(0, 0.25, f.t) : 1;
+        plateMat.opacity = mat.opacity;
+        continue;
+      }
+      if (f.reduced) {
+        tt.mesh.visible = false;
+        continue;
+      }
+      // The title sits on the line of sight and the camera flies through it,
+      // then it slides up into its corner.
       const end = poseFor(f.ib, time);
       const dEnd = Math.max(0.25, end.pos.distanceTo(end.target));
       const e = smooth01(0.0, 1.0, f.t);
       const D = dEnd * (1.25 - 1.15 * e);
       const fwd = p.target.clone().sub(camera.position).normalize();
       const up = V(0, 1, 0).applyQuaternion(camera.quaternion);
-      tt.mesh.position.copy(camera.position).addScaledVector(fwd, D).addScaledVector(up, D * 0.1);
-      tt.mesh.quaternion.copy(camera.quaternion);
+      const flyPos = camera.position.clone().addScaledVector(fwd, D).addScaledVector(up, D * 0.1);
       const span = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(camera.aspect, 1.4);
       const pop = smooth01(0.02, 0.24, f.t);
       const back = 1 + 0.12 * Math.sin(pop * Math.PI); // a small overshoot as it pops in
-      tt.mesh.scale.setScalar(span * dEnd * 0.52 * (0.6 + 0.4 * pop) * back);
-      (tt.mesh.material as THREE.MeshBasicMaterial).opacity = smooth01(0.04, 0.22, f.t) * (1 - smooth01(0.6, 0.8, f.t));
+      const flyScale = span * dEnd * 0.52 * (0.6 + 0.4 * pop) * back;
+      // Compare sizes at the same distance: the dock is at depth 1.
+      const dock = smooth01(0.55, 0.92, f.t);
+      const flyAt1 = flyScale / Math.max(0.05, flyPos.distanceTo(camera.position));
+      const flyDir = flyPos.clone().sub(camera.position).normalize();
+      const dockDir = dockPos.clone().sub(camera.position).normalize();
+      const dir = flyDir.lerp(dockDir, dock).normalize();
+      tt.mesh.position.copy(camera.position).addScaledVector(dir, 1);
+      tt.mesh.quaternion.copy(camera.quaternion);
+      tt.mesh.scale.setScalar(THREE.MathUtils.lerp(flyAt1, w, dock));
+      mat.opacity = smooth01(0.04, 0.22, f.t);
+      plateMat.opacity = dock;
     }
 
     // The about card rises out of the photo frame while you're at that stop.

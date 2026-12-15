@@ -762,7 +762,7 @@ function emblemPSU(g: CanvasRenderingContext2D, x: number, y: number, s: number)
 }
 
 // ---------- Diploma ----------
-export function diplomaTex(d: Degree) {
+export function diplomaTex(d: Degree, logo?: HTMLImageElement | null) {
   const w = 2048;
   const h = 1536;
   const { c, g } = makeCanvas(w, h);
@@ -786,7 +786,13 @@ export function diplomaTex(d: Degree) {
   g.lineWidth = 3;
   g.strokeRect(128, 128, w - 256, h - 256);
   // emblem
-  if (d.logo === "georgia-tech") emblemGT(g, w / 2, 290, 230);
+  if (logo && logo.naturalWidth) {
+    // The school's own logo, fitted in the emblem's space.
+    const k = Math.min(500 / logo.naturalWidth, 290 / logo.naturalHeight);
+    const lw = logo.naturalWidth * k;
+    const lh = logo.naturalHeight * k;
+    g.drawImage(logo, w / 2 - lw / 2, 290 - lh / 2, lw, lh);
+  } else if (d.logo === "georgia-tech") emblemGT(g, w / 2, 290, 230);
   else if (d.logo === "penn-state") emblemPSU(g, w / 2, 290, 250);
   g.textAlign = "center";
   g.textBaseline = "alphabetic";
@@ -915,5 +921,17 @@ export function titleTex(text: string, num: string, accent: string) {
   rr(g, w / 2 - Math.min(tw, w * 0.5) * 0.18, h * 0.58 + size * 0.5, Math.min(tw, w * 0.5) * 0.36, 22, 11);
   g.fill();
   const tex = texFrom(c);
-  return { tex, aspect: w / h };
+  // A soft dark plate that sits behind the title once it docks in the corner,
+  // so it reads on a light wall or a busy screen.
+  const pw = Math.min(w, Math.max(tw, nw) + 220);
+  const { c: pc, g: pg } = makeCanvas(1024, 256);
+  const grad = pg.createLinearGradient(0, 0, 1024, 0);
+  grad.addColorStop(0, "rgba(10,25,47,0.78)");
+  grad.addColorStop(0.75, "rgba(10,25,47,0.6)");
+  grad.addColorStop(1, "rgba(10,25,47,0.0)");
+  pg.fillStyle = grad;
+  rr(pg, 0, 0, 1024, 256, 64);
+  pg.fill();
+  const plate = texFrom(pc);
+  return { tex, aspect: w / h, frac: pw / w, plate };
 }
