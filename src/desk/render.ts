@@ -18,8 +18,28 @@ export interface DeskScene {
 export interface WorldContent {
   titles: Record<string, string>;
   experience: { company: string; position: string; dates: string; points: string[] }[];
-  phone: { name: string; summary: string; image: string; url: string }[];
-  education: { school: string; degree: string; field: string; years: string; primary: string; secondary: string }[];
+  ball: WorldProject[];
+  phone: WorldProject[];
+  education: {
+    school: string;
+    degree: string;
+    field: string;
+    years: string;
+    dates: string;
+    gpa: string;
+    location: string;
+    logo: string;
+    primary: string;
+    secondary: string;
+  }[];
+}
+
+export interface WorldProject {
+  name: string;
+  summary: string;
+  image: string;
+  url: string;
+  source: string;
 }
 
 export interface DeskData {
@@ -118,10 +138,10 @@ export function buildScenes(content: SiteContent): DeskScene[] {
     },
   ];
   if (groups.ball.length)
-    scenes.push({ id: "projects", label: "Football projects", kind: "card", steps: groups.ball.length, hold: 0.3 + 0.55 * groups.ball.length });
+    scenes.push({ id: "projects", label: "Football projects", kind: "screen", steps: groups.ball.length, hold: 0.3 + 0.55 * groups.ball.length });
   if (groups.phone.length)
-    scenes.push({ id: "finance", label: "Finance projects", kind: "card", steps: groups.phone.length, hold: 0.3 + 0.55 * groups.phone.length });
-  if (edu.length) scenes.push({ id: "education", label: "Education", kind: "card", steps: 1, hold: 0.8 });
+    scenes.push({ id: "finance", label: "Finance projects", kind: "screen", steps: groups.phone.length, hold: 0.3 + 0.55 * groups.phone.length });
+  if (edu.length) scenes.push({ id: "education", label: "Education", kind: "screen", steps: edu.length, hold: 0.3 + 0.6 * edu.length });
   scenes.push({ id: "contact", label: "Let's talk", kind: "contact", steps: 1, hold: 0.6 });
   return scenes;
 }
@@ -134,6 +154,14 @@ function groupProjects(projects: ProjectProps[]) {
 
 const points = (job: ExperienceProps): string[] => (Array.isArray(job.summary) ? job.summary : [job.summary]);
 
+const worldProject = (p: ProjectProps): WorldProject => ({
+  name: p.name,
+  summary: p.summary,
+  image: shot(p),
+  url: p.linkPreview ?? "",
+  source: p.linkSource ?? "",
+});
+
 export function worldContent(content: SiteContent, scenes: DeskScene[]): WorldContent {
   const groups = groupProjects(content.projects);
   return {
@@ -144,12 +172,17 @@ export function worldContent(content: SiteContent, scenes: DeskScene[]): WorldCo
       dates: `${j.startDate} to ${j.endDate}`,
       points: points(j),
     })),
-    phone: groups.phone.map((p) => ({ name: p.name, summary: p.summary, image: shot(p), url: p.linkPreview ?? "" })),
+    ball: groups.ball.map(worldProject),
+    phone: groups.phone.map(worldProject),
     education: (content.education ?? []).map((e: EducationProps) => ({
       school: e.school,
       degree: e.degree,
       field: e.field,
       years: `${e.startYear} to ${e.endYear}`,
+      dates: `${e.startDate ?? e.startYear} to ${e.endDate ?? e.endYear}`,
+      gpa: e.gpa ?? "",
+      location: e.location ?? "",
+      logo: e.logo ?? "",
       primary: e.colors?.primary ?? "#0A192F",
       secondary: e.colors?.secondary ?? "#2B6AF5",
     })),
@@ -259,7 +292,7 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
   <ul class="desk-edu">${edu
     .map(
       (e) => `
-    <li><span class="edu-school">${esc(e.school)}</span><span class="edu-degree">${esc(e.degree)}, ${esc(e.field)}</span><span class="edu-years">${esc(e.startYear)} to ${esc(e.endYear)}</span></li>`,
+    <li><span class="edu-school">${esc(e.school)}</span><span class="edu-degree">${esc(e.degree)}, ${esc(e.field)}</span><span class="edu-years">${esc(e.startDate ?? e.startYear)} to ${esc(e.endDate ?? e.endYear)}${e.gpa ? ` · GPA ${esc(e.gpa)}` : ""}</span></li>`,
     )
     .join("")}
   </ul>

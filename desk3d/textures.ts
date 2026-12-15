@@ -17,7 +17,7 @@ export function canvasTex(w: number, h: number, draw: Draw, srgb = true): THREE.
   draw(g, w, h);
   const t = new THREE.CanvasTexture(c);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.anisotropy = 16;
   return t;
 }
 
@@ -190,13 +190,13 @@ export const label = (text: string[], color: string, bg: string, w = 512, h = 12
   });
 
 export const neonTex = (text: string) =>
-  canvasTex(1024, 512, (g, w, h) => {
+  canvasTex(2048, 1024, (g, w, h) => {
     g.clearRect(0, 0, w, h);
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.font = `700 230px "Gabarito Variable", "Be Vietnam Pro", sans-serif`;
+    g.font = `700 460px "Gabarito Variable", "Be Vietnam Pro", sans-serif`;
     g.fillStyle = "#ffffff";
-    for (const [blur, a] of [[60, 0.55], [30, 0.7], [12, 0.9]] as const) {
+    for (const [blur, a] of [[80, 0.45], [36, 0.6], [10, 0.9]] as const) {
       g.shadowColor = `rgba(255,255,255,${a})`;
       g.shadowBlur = blur;
       g.fillText(text, w / 2, h / 2);

@@ -32,6 +32,9 @@ const TIPS: Record<string, string> = {
   projects: "Football · Football projects",
   finance: "Phone · Finance projects",
   education: "Diplomas · Education",
+  open: "Open the project",
+  source: "See the code on GitHub",
+  card: "Click to bring this card forward",
   keys: "Keyboard · click to type",
   plant: "ZZ plant · give it a shake",
   cup: "Coffee cup · refuel",
@@ -346,6 +349,19 @@ function init() {
     const id = world.poke(x, y);
     wake(4500);
     if (!id) return;
+    // Buttons drawn on the cards and the phone open real links.
+    if (id.startsWith("open:")) {
+      const url = id.slice(5);
+      if (/^https:\/\//.test(url)) window.open(url, "_blank", "noopener");
+      return;
+    }
+    // Clicking a card at the back brings it forward.
+    if (id.startsWith("step:")) {
+      const [, sid, n] = id.split(":");
+      const si = ids.indexOf(sid);
+      if (si >= 0) scrollToScene(si, Number(n));
+      return;
+    }
     const idx = ids.indexOf(id);
     if (idx >= 0 && idx !== stateAt(uCur).i) scrollToScene(idx);
   });

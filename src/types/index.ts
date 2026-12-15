@@ -22,6 +22,13 @@ export interface EducationProps {
   field: string;
   startYear: string;
   endYear: string;
+  /** Month and year, for the diploma (for example "Aug 2023"). */
+  startDate?: string;
+  endDate?: string;
+  gpa?: string;
+  location?: string;
+  /** Which school emblem the diploma draws. */
+  logo?: "georgia-tech" | "penn-state";
   /** Colors for the diploma on the desk wall. */
   colors?: { primary: string; secondary: string };
 }

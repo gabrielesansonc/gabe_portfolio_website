@@ -7,8 +7,8 @@ export const FONT_DISPLAY = `"Gabarito Variable", "Gabarito", "Be Vietnam Pro", 
 export const FONT_MONO = `"JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace`;
 
 export type Job = { company: string; position: string; dates: string; points: string[] };
-export type PhoneItem = { name: string; summary: string; image: string; url: string };
-export type Degree = { school: string; degree: string; field: string; years: string; primary: string; secondary: string };
+export type PhoneItem = { name: string; summary: string; image: string; url: string; source: string };
+export type Degree = { school: string; degree: string; field: string; years: string; dates: string; gpa: string; location: string; logo: string; primary: string; secondary: string };
 
 export function makeCanvas(w: number, h: number) {
   const c = document.createElement("canvas");
@@ -19,7 +19,7 @@ export function makeCanvas(w: number, h: number) {
 export function texFrom(c: HTMLCanvasElement, wrap = false) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
+  t.anisotropy = 16;
   if (wrap) t.wrapT = THREE.RepeatWrapping;
   return t;
 }
@@ -351,11 +351,60 @@ export function paintXpDetail(g: CanvasRenderingContext2D, w: number, h: number,
 }
 
 // ---------- Phone ----------
-export function paintPhone(g: CanvasRenderingContext2D, w: number, h: number, items: PhoneItem[], imgs: (HTMLImageElement | null)[], active: number, accent: string) {
+export type Rect = [number, number, number, number];
+export type Buttons = { open?: Rect; source?: Rect };
+
+function buttons(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, accent: string, it: PhoneItem, size: number): Buttons {
+  const out: Buttons = {};
+  const gap = h * 0.3;
+  const both = !!it.source && !!it.url;
+  const ow = both ? w * 0.6 - gap / 2 : w;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  if (it.url) {
+    g.fillStyle = accent;
+    rr(g, x, y, ow, h, h / 2);
+    g.fill();
+    g.fillStyle = "#0A192F";
+    g.font = `700 ${size}px ${FONT_UI}`;
+    g.fillText("Open project  ↗", x + ow / 2, y + h / 2 + 1);
+    out.open = [x, y, ow, h];
+  }
+  if (it.source) {
+    const sx = it.url ? x + ow + gap : x;
+    const sw = x + w - sx;
+    g.strokeStyle = "rgba(255,255,255,0.85)";
+    g.lineWidth = Math.max(3, h * 0.05);
+    rr(g, sx, y, sw, h, h / 2);
+    g.stroke();
+    g.fillStyle = "#ffffff";
+    g.font = `600 ${size}px ${FONT_UI}`;
+    g.fillText("Source", sx + sw / 2, y + h / 2 + 1);
+    out.source = [sx, y, sw, h];
+  }
+  g.textAlign = "left";
+  g.textBaseline = "alphabetic";
+  return out;
+}
+
+function cover(g: CanvasRenderingContext2D, img: HTMLImageElement | null, x: number, y: number, w: number, h: number, r: number) {
+  g.save();
+  rr(g, x, y, w, h, r);
+  g.clip();
+  g.fillStyle = "#1b2747";
+  g.fillRect(x, y, w, h);
+  if (img) {
+    const k = Math.max(w / img.width, h / img.height);
+    g.drawImage(img, x + (w - img.width * k) / 2, y + (h - img.height * k) / 2, img.width * k, img.height * k);
+  }
+  g.restore();
+}
+
+export function paintPhone(g: CanvasRenderingContext2D, w: number, h: number, items: PhoneItem[], imgs: (HTMLImageElement | null)[], active: number, accent: string): Buttons {
   const it = items[active];
   const s = w / 20;
   const gr = g.createLinearGradient(0, 0, 0, h);
-  gr.addColorStop(0, "#14213f");
+  gr.addColorStop(0, "#16264a");
   gr.addColorStop(1, "#0A192F");
   g.fillStyle = gr;
   g.fillRect(0, 0, w, h);
@@ -368,33 +417,26 @@ export function paintPhone(g: CanvasRenderingContext2D, w: number, h: number, it
   g.fillStyle = "#000";
   rr(g, w / 2 - s * 3, s * 0.7, s * 6, s * 1.7, s * 0.85);
   g.fill();
-  // app header
+  // app header with page dots
   g.textBaseline = "alphabetic";
   g.fillStyle = accent;
   g.font = `700 ${s * 0.9}px ${FONT_MONO}`;
-  g.fillText(`FINANCE  ${active + 1}/${items.length}`, s * 1.4, s * 4.6);
+  g.fillText("FINANCE", s * 1.4, s * 4.6);
+  for (let i = 0; i < items.length; i++) {
+    g.fillStyle = i === active ? accent : "rgba(255,255,255,0.3)";
+    rr(g, w - s * 1.4 - (items.length - i) * s * 1.5 + s * 0.3, s * 4.0, i === active ? s * 1.2 : s * 0.6, s * 0.6, s * 0.3);
+    g.fill();
+  }
   g.fillStyle = "#ffffff";
   g.font = `800 ${s * 1.75}px ${FONT_DISPLAY}`;
   let y = s * 6.8;
-  for (const l of wrap(g, it.name, w - s * 2.8)) {
+  for (const l of wrap(g, it.name, w - s * 2.8).slice(0, 3)) {
     g.fillText(l, s * 1.4, y);
     y += s * 2;
   }
-  // screenshot card
-  const img = imgs[active];
-  const cy = y + s * 0.4;
-  const ch = h * 0.42;
-  g.save();
-  rr(g, s * 1.4, cy, w - s * 2.8, ch, s * 1.2);
-  g.clip();
-  g.fillStyle = "#1b2747";
-  g.fillRect(0, cy, w, ch);
-  if (img) {
-    const cw = w - s * 2.8;
-    const k = Math.max(cw / img.width, ch / img.height);
-    g.drawImage(img, s * 1.4 + (cw - img.width * k) / 2, cy, img.width * k, img.height * k);
-  }
-  g.restore();
+  const cy = y + s * 0.2;
+  const ch = h * 0.38;
+  cover(g, imgs[active], s * 1.4, cy, w - s * 2.8, ch, s * 1.2);
   y = cy + ch + s * 2;
   g.fillStyle = "#c9d4f0";
   g.font = `400 ${s * 1}px ${FONT_UI}`;
@@ -402,153 +444,287 @@ export function paintPhone(g: CanvasRenderingContext2D, w: number, h: number, it
     g.fillText(l, s * 1.4, y);
     y += s * 1.45;
   }
-  // button
-  g.fillStyle = accent;
-  rr(g, s * 1.4, h - s * 5.2, w - s * 2.8, s * 2.6, s * 1.3);
-  g.fill();
-  g.fillStyle = "#1A1A00";
-  g.font = `700 ${s * 1.05}px ${FONT_UI}`;
-  g.textAlign = "center";
-  g.fillText("Open project", w / 2, h - s * 3.5);
-  g.textAlign = "left";
+  const b = buttons(g, s * 1.4, h - s * 5.4, w - s * 2.8, s * 2.6, accent, it, s * 1.0);
   // home bar
   g.fillStyle = "rgba(255,255,255,0.6)";
-  rr(g, w / 2 - s * 3, h - s * 1.1, s * 6, s * 0.3, s * 0.15);
+  rr(g, w / 2 - s * 3, h - s * 1.3, s * 6, s * 0.3, s * 0.15);
   g.fill();
+  return b;
+}
+
+// ---------- Project cards that float over the ball ----------
+export function paintProjectCard(g: CanvasRenderingContext2D, w: number, h: number, it: PhoneItem, img: HTMLImageElement | null, idx: number, n: number, accent: string, label: string): Buttons {
+  g.clearRect(0, 0, w, h);
+  const pad = w * 0.055;
+  const r = w * 0.06;
+  // glass body
+  const gr = g.createLinearGradient(0, 0, w, h);
+  gr.addColorStop(0, "rgba(28,48,92,0.97)");
+  gr.addColorStop(1, "rgba(10,25,47,0.97)");
+  g.fillStyle = gr;
+  rr(g, 6, 6, w - 12, h - 12, r);
+  g.fill();
+  // accent rim and an inner hairline
+  g.strokeStyle = accent;
+  g.lineWidth = 8;
+  rr(g, 6, 6, w - 12, h - 12, r);
+  g.stroke();
+  g.strokeStyle = "rgba(255,255,255,0.18)";
+  g.lineWidth = 2;
+  rr(g, 20, 20, w - 40, h - 40, r * 0.8);
+  g.stroke();
+  // header
+  g.textBaseline = "alphabetic";
+  g.fillStyle = accent;
+  g.font = `700 ${w * 0.036}px ${FONT_MONO}`;
+  g.fillText(label.toUpperCase(), pad, pad + w * 0.05);
+  g.textAlign = "right";
+  g.fillStyle = "rgba(255,255,255,0.75)";
+  g.fillText(`${String(idx + 1).padStart(2, "0")} / ${String(n).padStart(2, "0")}`, w - pad, pad + w * 0.05);
+  g.textAlign = "left";
+  const iy = pad + w * 0.09;
+  const ih = h * 0.38;
+  cover(g, img, pad, iy, w - pad * 2, ih, r * 0.6);
+  let y = iy + ih + w * 0.1;
+  g.fillStyle = "#ffffff";
+  let size = w * 0.068;
+  g.font = `800 ${size}px ${FONT_DISPLAY}`;
+  let lines = wrap(g, it.name, w - pad * 2);
+  while (lines.length > 2 && size > w * 0.05) {
+    size -= 2;
+    g.font = `800 ${size}px ${FONT_DISPLAY}`;
+    lines = wrap(g, it.name, w - pad * 2);
+  }
+  for (const l of lines.slice(0, 2)) {
+    g.fillText(l, pad, y);
+    y += size * 1.12;
+  }
+  y += w * 0.02;
+  g.fillStyle = "#c9d4f0";
+  g.font = `400 ${w * 0.038}px ${FONT_UI}`;
+  for (const l of wrap(g, it.summary, w - pad * 2).slice(0, 3)) {
+    g.fillText(l, pad, y);
+    y += w * 0.054;
+  }
+  return buttons(g, pad, h - pad - w * 0.12, w - pad * 2, w * 0.12, accent, it, w * 0.04);
+}
+
+// ---------- School emblems (drawn, not the official artwork) ----------
+function emblemGT(g: CanvasRenderingContext2D, x: number, y: number, s: number) {
+  g.save();
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.lineJoin = "round";
+  g.font = `900 ${s}px Georgia, "Times New Roman", serif`;
+  const layer = (ch: string, cx: number) => {
+    g.strokeStyle = "#003057";
+    g.lineWidth = s * 0.17;
+    g.strokeText(ch, cx, y);
+    g.strokeStyle = "#ffffff";
+    g.lineWidth = s * 0.08;
+    g.strokeText(ch, cx, y);
+    const gr = g.createLinearGradient(0, y - s / 2, 0, y + s / 2);
+    gr.addColorStop(0, "#d6c58a");
+    gr.addColorStop(1, "#a8954f");
+    g.fillStyle = gr;
+    g.fillText(ch, cx, y);
+  };
+  layer("G", x - s * 0.24);
+  layer("T", x + s * 0.27);
+  g.restore();
+}
+
+function emblemPSU(g: CanvasRenderingContext2D, x: number, y: number, s: number) {
+  g.save();
+  const w = s * 0.82;
+  const h = s;
+  const shield = () => {
+    g.beginPath();
+    g.moveTo(x - w / 2, y - h / 2);
+    g.quadraticCurveTo(x, y - h / 2 - h * 0.08, x + w / 2, y - h / 2);
+    g.lineTo(x + w / 2, y + h * 0.05);
+    g.quadraticCurveTo(x + w / 2, y + h * 0.36, x, y + h / 2);
+    g.quadraticCurveTo(x - w / 2, y + h * 0.36, x - w / 2, y + h * 0.05);
+    g.closePath();
+  };
+  shield();
+  g.fillStyle = "#1E407C";
+  g.fill();
+  g.lineWidth = s * 0.035;
+  g.strokeStyle = "#0b2350";
+  g.stroke();
+  g.save();
+  g.translate(x, y);
+  g.scale(0.86, 0.86);
+  g.translate(-x, -y);
+  shield();
+  g.strokeStyle = "rgba(255,255,255,0.9)";
+  g.lineWidth = s * 0.025;
+  g.stroke();
+  g.restore();
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = "#ffffff";
+  g.font = `800 ${s * 0.4}px Georgia, "Times New Roman", serif`;
+  g.fillText("PS", x, y - h * 0.04);
+  g.font = `700 ${s * 0.1}px ${FONT_UI}`;
+  g.fillText("1855", x, y + h * 0.24);
+  g.restore();
 }
 
 // ---------- Diploma ----------
 export function diplomaTex(d: Degree) {
-  const w = 1400;
-  const h = 1000;
+  const w = 2048;
+  const h = 1536;
   const { c, g } = makeCanvas(w, h);
+  const ink = "#2a2620";
+  const soft = "#5b5346";
+  const deep = d.logo === "georgia-tech" ? "#003057" : d.logo === "penn-state" ? "#1E407C" : d.secondary;
+  const gold = d.logo === "georgia-tech" ? "#8f7d3c" : d.primary;
   // paper
   const gr = g.createRadialGradient(w / 2, h / 2, h * 0.2, w / 2, h / 2, w * 0.7);
-  gr.addColorStop(0, "#fffaf0");
-  gr.addColorStop(1, "#f1e6cf");
+  gr.addColorStop(0, "#fffbf2");
+  gr.addColorStop(1, "#efe3c8");
   g.fillStyle = gr;
   g.fillRect(0, 0, w, h);
-  // borders in school colors
-  g.strokeStyle = d.secondary;
-  g.lineWidth = 26;
-  g.strokeRect(40, 40, w - 80, h - 80);
-  g.strokeStyle = d.primary;
+  // borders
+  g.strokeStyle = deep;
+  g.lineWidth = 34;
+  g.strokeRect(56, 56, w - 112, h - 112);
+  g.strokeStyle = gold;
   g.lineWidth = 8;
-  g.strokeRect(84, 84, w - 168, h - 168);
+  g.strokeRect(112, 112, w - 224, h - 224);
+  g.lineWidth = 3;
+  g.strokeRect(128, 128, w - 256, h - 256);
+  // emblem
+  if (d.logo === "georgia-tech") emblemGT(g, w / 2, 290, 230);
+  else if (d.logo === "penn-state") emblemPSU(g, w / 2, 290, 250);
   g.textAlign = "center";
   g.textBaseline = "alphabetic";
-  g.fillStyle = d.secondary;
-  g.font = `700 64px ${FONT_DISPLAY}`;
-  const schoolLines = wrap(g, d.school, w - 300);
-  let y = 230;
-  for (const l of schoolLines) {
-    g.fillText(l, w / 2, y);
-    y += 74;
+  g.fillStyle = deep;
+  let size = 92;
+  g.font = `800 ${size}px ${FONT_DISPLAY}`;
+  while (g.measureText(d.school).width > w - 420) {
+    size -= 4;
+    g.font = `800 ${size}px ${FONT_DISPLAY}`;
   }
-  g.fillStyle = "#5b5346";
-  g.font = `italic 400 34px Georgia, serif`;
-  g.fillText("has conferred upon", w / 2, y + 30);
-  g.fillStyle = "#2a2620";
-  g.font = `italic 700 78px Georgia, serif`;
-  g.fillText("Gabriel Sanson", w / 2, y + 140);
-  g.fillStyle = "#5b5346";
-  g.font = `italic 400 34px Georgia, serif`;
-  g.fillText("the degree of", w / 2, y + 205);
-  g.fillStyle = d.secondary;
-  g.font = `700 54px ${FONT_DISPLAY}`;
-  g.fillText(`${d.degree}`, w / 2, y + 285);
-  g.fillStyle = d.primary === "#B3A369" ? "#8a7a3c" : d.primary;
-  g.font = `700 46px ${FONT_DISPLAY}`;
-  g.fillText(d.field, w / 2, y + 350);
-  // seal
-  const sx = w - 250;
-  const sy = h - 220;
-  g.fillStyle = d.primary;
+  g.fillText(d.school, w / 2, 520);
+  g.fillStyle = soft;
+  g.font = `italic 400 46px Georgia, serif`;
+  g.fillText("has conferred upon", w / 2, 610);
+  g.fillStyle = ink;
+  g.font = `italic 700 128px Georgia, serif`;
+  g.fillText("Gabriel Sanson", w / 2, 750);
+  g.fillStyle = soft;
+  g.font = `italic 400 46px Georgia, serif`;
+  g.fillText("the degree of", w / 2, 830);
+  g.fillStyle = deep;
+  g.font = `800 84px ${FONT_DISPLAY}`;
+  g.fillText(d.degree, w / 2, 935);
+  g.fillStyle = gold;
+  g.font = `700 70px ${FONT_DISPLAY}`;
+  g.fillText(d.field, w / 2, 1022);
+  // GPA ribbon
+  if (d.gpa) {
+    const label = `GPA ${d.gpa}`;
+    g.font = `800 60px ${FONT_DISPLAY}`;
+    const tw = g.measureText(label).width + 110;
+    g.fillStyle = deep;
+    rr(g, w / 2 - tw / 2, 1068, tw, 96, 48);
+    g.fill();
+    g.fillStyle = "#ffffff";
+    g.textBaseline = "middle";
+    g.fillText(label, w / 2, 1118);
+    g.textBaseline = "alphabetic";
+  }
+  // seal in the middle of the bottom row
+  const sx = w / 2;
+  const sy = 1290;
+  g.fillStyle = gold;
   g.beginPath();
-  for (let i = 0; i < 40; i++) {
-    const a = (i / 40) * Math.PI * 2;
-    const r = i % 2 ? 92 : 104;
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    const r = i % 2 ? 92 : 106;
     g.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r);
   }
+  g.closePath();
   g.fill();
-  g.strokeStyle = "rgba(255,255,255,0.7)";
+  g.strokeStyle = "rgba(255,255,255,0.75)";
   g.lineWidth = 4;
   g.beginPath();
-  g.arc(sx, sy, 70, 0, Math.PI * 2);
+  g.arc(sx, sy, 72, 0, Math.PI * 2);
   g.stroke();
   g.fillStyle = "#ffffff";
-  g.font = `800 40px ${FONT_DISPLAY}`;
-  g.fillText(d.years.split(" ").pop() ?? "", sx, sy + 14);
-  // signature lines
+  g.textAlign = "center";
+  g.font = `800 46px ${FONT_DISPLAY}`;
+  g.fillText(d.years.split(" ").pop() ?? "", sx, sy + 16);
+  // signature lines with the dates and place under them
   g.strokeStyle = "#8b8170";
   g.lineWidth = 3;
-  for (const x of [260, 620]) {
+  const cols = [w * 0.24, w * 0.76];
+  for (const x of cols) {
     g.beginPath();
-    g.moveTo(x - 140, h - 160);
-    g.lineTo(x + 140, h - 160);
+    g.moveTo(x - 260, 1300);
+    g.lineTo(x + 260, 1300);
     g.stroke();
   }
-  // scribbled signatures (no names)
   g.strokeStyle = "#3b4a7a";
-  g.lineWidth = 4;
-  for (const x of [260, 620]) {
+  g.lineWidth = 5;
+  for (const x of cols) {
     g.beginPath();
-    for (let i = 0; i <= 30; i++) {
-      const px = x - 110 + i * 7.5;
-      const py = h - 182 + Math.sin(i * 0.9 + x) * 16 * Math.sin((i / 30) * Math.PI);
+    for (let i = 0; i <= 36; i++) {
+      const px = x - 200 + i * 11;
+      const py = 1262 + Math.sin(i * 0.85 + x) * 22 * Math.sin((i / 36) * Math.PI);
       if (i) g.lineTo(px, py);
       else g.moveTo(px, py);
     }
     g.stroke();
   }
-  g.fillStyle = "#8b8170";
-  g.font = `400 24px ${FONT_UI}`;
-  g.fillText(d.years, 440, h - 110);
+  g.fillStyle = ink;
+  g.font = `600 44px ${FONT_UI}`;
+  g.fillText(d.dates, cols[0], 1365);
+  g.fillText(d.location || d.years, cols[1], 1365);
   return texFrom(c);
 }
 
 // ---------- Section titles ----------
 export function titleTex(text: string, num: string, accent: string) {
-  const w = 2048;
-  const h = 512;
+  const w = 3072;
+  const h = 768;
   const { c, g } = makeCanvas(w, h);
   g.textAlign = "center";
   g.textBaseline = "middle";
-  let size = 220;
+  const t = text.toUpperCase();
+  let size = 300;
   g.font = `800 ${size}px ${FONT_DISPLAY}`;
-  while (g.measureText(text.toUpperCase()).width > w * 0.9) {
-    size -= 8;
+  while (g.measureText(t).width > w * 0.86) {
+    size -= 10;
     g.font = `800 ${size}px ${FONT_DISPLAY}`;
   }
-  const t = text.toUpperCase();
-  // soft navy scrim behind the words
-  const sc = g.createRadialGradient(w / 2, h * 0.55, 10, w / 2, h * 0.55, w * 0.45);
-  sc.addColorStop(0, "rgba(10,25,47,0.55)");
-  sc.addColorStop(1, "rgba(10,25,47,0)");
-  g.save();
-  g.scale(1, 0.32);
-  g.fillStyle = sc;
-  g.fillRect(0, 0, w, h / 0.32);
-  g.restore();
-  g.fillStyle = sc;
-  // number tag
-  g.font = `700 64px ${FONT_MONO}`;
-  g.fillStyle = "#ffffff";
-  g.fillText(`${num}`, w / 2, h * 0.2);
-  // glow pass
+  const tw = g.measureText(t).width;
+  // number tag in a small accent pill
+  g.font = `800 84px ${FONT_MONO}`;
+  const nw = g.measureText(num).width + 70;
+  g.fillStyle = accent;
+  rr(g, w / 2 - nw / 2, h * 0.1, nw, 120, 60);
+  g.fill();
+  g.fillStyle = "#0A192F";
+  g.fillText(num, w / 2, h * 0.1 + 64);
+  // soft drop shadow, then a cream face
   g.font = `800 ${size}px ${FONT_DISPLAY}`;
-  g.shadowColor = accent;
-  g.shadowBlur = 50;
-  g.fillStyle = accent;
-  g.fillText(t, w / 2, h * 0.6);
-  // crisp face: accent fill, navy outline
+  g.shadowColor = "rgba(10,25,47,0.6)";
+  g.shadowBlur = 36;
+  g.shadowOffsetY = 18;
+  g.fillStyle = "#FFF4E0";
+  g.fillText(t, w / 2, h * 0.58);
+  g.shadowColor = "transparent";
   g.shadowBlur = 0;
-  g.lineJoin = "round";
-  g.lineWidth = 18;
-  g.strokeStyle = "#0A192F";
-  g.strokeText(t, w / 2, h * 0.6);
+  g.shadowOffsetY = 0;
+  g.fillText(t, w / 2, h * 0.58);
+  // accent bar under the words
   g.fillStyle = accent;
-  g.fillText(t, w / 2, h * 0.6);
+  rr(g, w / 2 - Math.min(tw, w * 0.5) * 0.18, h * 0.58 + size * 0.5, Math.min(tw, w * 0.5) * 0.36, 22, 11);
+  g.fill();
   const tex = texFrom(c);
   return { tex, aspect: w / h };
 }

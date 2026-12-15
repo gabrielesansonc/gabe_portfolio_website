@@ -11,13 +11,14 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
 import { VignetteShader } from "three/examples/jsm/shaders/VignetteShader.js";
 import { ballTex, cupTex, floorTex, glowTex, neonTex, plaster, rnd, woodTop } from "./textures";
-import { codeColumn, diplomaTex, makeCanvas, paintEditor, paintPhone, paintXpDetail, paintXpList, texFrom, titleTex } from "./screens";
-import type { Degree, Job, PhoneItem } from "./screens";
+import { codeColumn, diplomaTex, makeCanvas, paintEditor, paintPhone, paintProjectCard, paintXpDetail, paintXpList, texFrom, titleTex } from "./screens";
+import type { Buttons, Degree, Job, PhoneItem } from "./screens";
 
 export type Region = { x: number; y: number; w: number; h: number };
 export interface WorldContent {
   titles: Record<string, string>;
   experience: Job[];
+  ball: PhoneItem[];
   phone: PhoneItem[];
   education: Degree[];
 }
@@ -108,7 +109,7 @@ void main(){
     col += uAccent * cur * 0.08;
   }
   vec3 info = texture2D(uInfo, uv).rgb;
-  float front = uMix * 1.12 - p.y;
+  float front = uMix * 1.3 - p.y;
   float m = smoothstep(0.0, 0.1, front);
   col = mix(col, info, m);
   float edge = exp(-pow(front * 30.0, 2.0)) * step(0.001, uMix) * step(uMix, 0.999);
@@ -126,8 +127,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   const low = opts.lowPower;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: "high-performance" });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.AgXToneMapping;
-  renderer.toneMappingExposure = 0.95;
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 0.92;
   renderer.shadowMap.enabled = !low;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
@@ -166,7 +167,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   const under = new THREE.PointLight("#ffc89a", 1.2, 2.2, 1.6);
   under.position.set(0.25, 0.35, 0.9);
   scene.add(under);
-  const led = new THREE.PointLight(BRAND.blue, 2.4, 2.2, 1.4);
+  const led = new THREE.PointLight(BRAND.blue, 1.5, 2.0, 1.6);
   led.position.set(0.05, 1.1, -0.34);
   scene.add(led);
   const screenFill = new THREE.PointLight("#4f8dff", 0.9, 1.6, 1.8);
@@ -177,7 +178,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   const floor = mesh(new THREE.PlaneGeometry(9, 9), std("#c9a58a", 0.85, 0, { map: floorTex() }), false);
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
-  const wallMat = std("#f6e7d6", 0.95, 0, { map: plaster() });
+  const wallMat = std("#eadbc8", 0.95, 0, { map: plaster() });
   const wall = mesh(new THREE.PlaneGeometry(9, 4), wallMat, false);
   wall.position.set(0, 2, -0.46);
   scene.add(wall);
@@ -190,7 +191,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   const glow = glowTex();
   const ledGlow = new THREE.Mesh(
     new THREE.PlaneGeometry(2.2, 1.1),
-    new THREE.MeshBasicMaterial({ map: glow, color: BRAND.blue, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ map: glow, color: BRAND.blue, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }),
   );
   ledGlow.position.set(0.02, 1.12, -0.455);
   scene.add(ledGlow);
@@ -537,8 +538,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   pick("plant", plant);
 
   // ---------- Ball under the desk ----------
-  const ball = mesh(new THREE.SphereGeometry(0.11, 48, 32), std("#ffffff", 0.45, 0, { map: ballTex() }));
-  const ballHome = V(0.47, 0.11, 0.0);
+  const ball = mesh(new THREE.SphereGeometry(0.11, 64, 48), new THREE.MeshPhysicalMaterial({ color: "#ffffff", map: ballTex(), roughness: 0.4, clearcoat: 0.7, clearcoatRoughness: 0.25 }));
+  const ballHome = V(0.32, 0.11, 0.04);
   ball.position.copy(ballHome);
   scene.add(ball);
   pick("projects", ball);
@@ -547,14 +548,64 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   ballShadow.position.set(ballHome.x, 0.002, ballHome.z);
   scene.add(ballShadow);
 
+  const loadImg = (src: string) =>
+    new Promise<HTMLImageElement | null>((res) => {
+      const im = new Image();
+      im.onload = () => res(im);
+      im.onerror = () => res(null);
+      im.src = src;
+    });
+  const [phoneImgs, ballImgs] = await Promise.all([Promise.all(content.phone.map((it) => loadImg(it.image))), Promise.all(content.ball.map((it) => loadImg(it.image)))]);
+  // ---------- Project cards that rise out of the ball ----------
+  // Like collectible cards in a game: the one you're on comes to the front,
+  // the others wait on either side. Buttons drawn on them open the links.
+  const cardW = 0.17;
+  const cardH = cardW * 1.375;
+  const cardsAt = V(ballHome.x, 0.41, ballHome.z + 0.04);
+  const cardsYaw = Math.atan2(-0.08, 1);
+  const cards = new THREE.Group();
+  cards.position.copy(cardsAt);
+  cards.rotation.set(-0.12, cardsYaw, 0, "YXZ");
+  const cardItems = content.ball.map((it, i) => {
+    const cc = makeCanvas(1024, 1408);
+    const tex = texFrom(cc.c);
+    const btn = paintProjectCard(cc.g, cc.c.width, cc.c.height, it, ballImgs[i], i, content.ball.length, BRAND.orange, "Football");
+    tex.needsUpdate = true;
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(cardW, cardH),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, depthWrite: false, opacity: 0 }),
+    );
+    const halo = new THREE.Mesh(
+      new THREE.PlaneGeometry(cardW * 1.7, cardH * 1.45),
+      new THREE.MeshBasicMaterial({ map: glowTex(), color: BRAND.orange, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+    );
+    halo.position.z = -0.004;
+    const g = new THREE.Group();
+    g.add(halo, m);
+    cards.add(g);
+    return { g, m, halo, btn, size: [cc.c.width, cc.c.height] as const, item: it };
+  });
+  cards.visible = false;
+  scene.add(cards);
+  const beamMat = new THREE.MeshBasicMaterial({ color: BRAND.orange, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.03, cardsAt.y - ballHome.y - 0.1, 32, 1, true), beamMat);
+  beam.position.set(ballHome.x, (cardsAt.y + ballHome.y) / 2 - 0.08, ballHome.z);
+  scene.add(beam);
+  const cardLight = new THREE.PointLight(BRAND.orange, 0, 0.9, 1.6);
+  cardLight.position.copy(cardsAt).add(V(0, -0.05, 0.12));
+  scene.add(cardLight);
+  let cardStep = 0;
+  let cardPos = 0;
+  let cardsVis = 0;
+
   // ---------- Phone lying on the desk ----------
   const phone = new THREE.Group();
-  phone.position.set(-0.2, TOP, 0.17);
+  phone.position.set(-0.27, TOP, 0.17);
   phone.rotation.y = 0.32;
   const phW = 0.076;
   const phL = 0.158;
   phone.add(slab(phW, phL, 0.008, 0.011, std("#202229", 0.32, 0.55)));
-  const phoneC = makeCanvas(600, Math.round((600 * (phL - 0.008)) / (phW - 0.006)));
+  const phoneC = makeCanvas(1000, Math.round((1000 * (phL - 0.008)) / (phW - 0.006)));
   const phoneTex = texFrom(phoneC.c);
   const phoneScreen = new THREE.Mesh(new THREE.PlaneGeometry(phW - 0.006, phL - 0.008), new THREE.MeshBasicMaterial({ map: phoneTex, toneMapped: false }));
   phoneScreen.rotation.x = -Math.PI / 2;
@@ -562,48 +613,41 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   phone.add(phoneScreen);
   scene.add(phone);
   pick("finance", phone);
-  const phoneImgs: (HTMLImageElement | null)[] = await Promise.all(
-    content.phone.map(
-      (it) =>
-        new Promise<HTMLImageElement | null>((res) => {
-          const im = new Image();
-          im.onload = () => res(im);
-          im.onerror = () => res(null);
-          im.src = it.image;
-        }),
-    ),
-  );
   let phoneStep = 0;
+  let phoneButtons: Buttons = {};
   const paintPhoneNow = () => {
     if (!content.phone.length) return;
-    paintPhone(phoneC.g, phoneC.c.width, phoneC.c.height, content.phone, phoneImgs, phoneStep, BRAND.yellow);
+    phoneButtons = paintPhone(phoneC.g, phoneC.c.width, phoneC.c.height, content.phone, phoneImgs, phoneStep, BRAND.yellow);
     phoneTex.needsUpdate = true;
   };
   paintPhoneNow();
 
   // ---------- Diplomas on the wall ----------
   const diplomas = new THREE.Group();
+  const diplomaSpots: THREE.Vector3[] = [];
   const frameWood = std("#2b1d14", 0.55);
   content.education.forEach((d, i) => {
     const g = new THREE.Group();
     const n = content.education.length;
-    g.position.set(-0.12 + (i - (n - 1) / 2) * 0.46, 1.8, -0.448);
-    g.rotation.z = (i % 2 ? 1 : -1) * 0.012;
-    g.add(box(0.38, 0.285, 0.02, frameWood, V(0, 0, 0.01)));
-    const matD = new THREE.Mesh(new THREE.PlaneGeometry(0.35, 0.255), std("#f7f3ea", 0.9));
-    matD.position.z = 0.0205;
+    g.position.set(-0.12 + (i - (n - 1) / 2) * 0.54, 1.84, -0.448);
+    g.rotation.z = (i % 2 ? 1 : -1) * 0.008;
+    g.add(box(0.47, 0.355, 0.022, frameWood, V(0, 0, 0.011)));
+    const matD = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.325), std("#f7f3ea", 0.9));
+    matD.position.z = 0.0225;
     g.add(matD);
-    const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.31, 0.221), new THREE.MeshStandardMaterial({ map: diplomaTex(d), roughness: 0.85 }));
-    paper.position.z = 0.021;
+    // The diploma itself is lit like a screen so its text stays sharp and readable.
+    const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.3), new THREE.MeshBasicMaterial({ map: diplomaTex(d), color: "#f2ece0" }));
+    paper.position.z = 0.023;
     g.add(paper);
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.35, 0.255), new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.05, metalness: 0, transparent: true, opacity: 0.06 }));
-    glass.position.z = 0.022;
+    diplomaSpots.push(g.position.clone().add(V(0, 0, 0.03)));
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.325), new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.05, metalness: 0, transparent: true, opacity: 0.05 }));
+    glass.position.z = 0.0235;
     g.add(glass);
     diplomas.add(g);
   });
   scene.add(diplomas);
   if (content.education.length) pick("education", diplomas);
-  const diplomaCenter = V(-0.12, 1.8, -0.43);
+  const diplomaCenter = V(-0.12, 1.84, -0.43);
   // A small picture light above them.
   const picLight = new THREE.SpotLight("#ffe2b8", low ? 0 : 0.45, 1.6, 0.8, 0.8, 1.2);
   picLight.position.set(-0.12, 2.15, -0.2);
@@ -649,7 +693,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   let bloom: UnrealBloomPass | null = null;
   let smaa: SMAAPass | null = null;
   if (!low) {
-    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0 }));
+    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
     composer.addPass(new RenderPass(scene, camera));
     bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.2, 0.35, 1.5);
     composer.addPass(bloom);
@@ -678,18 +722,30 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   const frameNormal = V(0, 0, 1).applyQuaternion(frame.getWorldQuaternion(new THREE.Quaternion()));
 
   const shots: Record<string, Shot> = {
-    top: { focus: V(0.0, 1.04, -0.12), dir: V(0, 0.16, 1).normalize(), halfW: 0.95, halfH: 0.52, accent: BRAND.blue },
+    top: { focus: V(0.0, 0.94, -0.12), dir: V(0, 0.3, 1).normalize(), halfW: 0.95, halfH: 0.5, accent: BRAND.blue },
     about: { focus: framePos, dir: frameNormal.clone().add(V(-0.1, 0.22, 0.1)).normalize(), halfW: 0.12, halfH: 0.13, via: [V(0.55, 1.2, 0.95)], accent: BRAND.blue },
     experience: { focus: bothCenter, dir: V(0.02, 0.06, 1).normalize(), halfW: 0.56, halfH: 0.31, via: [V(0.3, 1.2, 0.9)], accent: BRAND.blue },
-    projects: { focus: ballHome.clone(), dir: V(-0.38, 0.3, 1).normalize(), halfW: 0.15, halfH: 0.15, via: [V(0.05, 0.95, 0.75), V(0.25, 0.42, 0.95)], accent: BRAND.orange },
-    finance: { focus: phonePos, dir: V(0.12, 1, 0.5).normalize(), halfW: 0.055, halfH: 0.1, via: [V(-0.05, 0.75, 0.9)], accent: BRAND.yellow },
-    education: { focus: diplomaCenter, dir: V(0.05, -0.12, 1).normalize(), halfW: 0.46, halfH: 0.17, via: [V(-0.2, 1.3, 0.7)], accent: BRAND.lime },
+    projects: { focus: cardsAt.clone().add(V(0, -0.06, 0)), dir: V(-0.08, 0.2, 1).normalize(), halfW: 0.31, halfH: 0.2, via: [V(0.05, 0.95, 0.75), V(0.25, 0.42, 0.95)], accent: BRAND.orange },
+    finance: { focus: phonePos, dir: V(-0.05, 0.8, 0.6).normalize(), halfW: 0.06, halfH: 0.1, via: [V(-0.05, 0.75, 0.9)], accent: BRAND.yellow },
+    education: { focus: (diplomaSpots[0] ?? diplomaCenter).clone(), dir: V(0, 0, 1), halfW: 0.25, halfH: 0.19, via: [V(-0.2, 1.3, 0.7)], accent: BRAND.lime },
     contact: { focus: V(0.05, 0.95, -0.1), dir: V(0.32, 0.42, 1).normalize(), halfW: 1.05, halfH: 0.75, via: [V(0.45, 1.5, 1.5)], orbit: 0.12, accent: BRAND.blue },
   };
   const xpDesk = shots.experience;
   const xpPhone: Shot = { focus: pCenter, dir: pNormal.clone().add(V(0, 0.04, 0)).normalize(), halfW: pw * 0.56, halfH: ph * 0.55, via: [V(0.0, 1.15, 0.8)], accent: BRAND.blue };
   const shotList = sceneIds.map((id) => shots[id] ?? shots.top);
   const xpIdx = sceneIds.indexOf("experience");
+  const projIdx = sceneIds.indexOf("projects");
+  const projDesk = shots.projects;
+  const projPhone: Shot = { ...projDesk, focus: cardsAt.clone().add(V(0, -0.03, 0)), halfW: cardW * 0.62, halfH: cardH * 0.7 };
+  const topDesk = shots.top;
+  const topPhone: Shot = { ...topDesk, focus: V(0.0, 1.0, -0.12), halfW: 0.6, halfH: 0.62 };
+  const topIdx = sceneIds.indexOf("top");
+  const eduIdx = sceneIds.indexOf("education");
+  const eduDesk = shots.education;
+  let eduStep = 0;
+  const eduFocus = shots.education.focus;
+  // On a phone the diploma fills most of the width; same focus point, so it follows the steps.
+  const eduPhone: Shot = { ...eduDesk, halfW: 0.21, halfH: 0.17 };
 
   let vw = 1;
   let vh = 1;
@@ -779,7 +835,39 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     return null;
   }
 
+  /** Buttons drawn on the front card and on the phone. */
+  type LinkHit = { kind: "open" | "source" | "card"; url?: string; step?: number };
+  const inRect = (r: [number, number, number, number] | undefined, px: number, py: number) => !!r && px >= r[0] && px <= r[0] + r[2] && py >= r[1] && py <= r[1] + r[3];
+  function linkAt(x: number, y: number): LinkHit | null {
+    ndc.set((x / vw) * 2 - 1, -(y / vh) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    if (cards.visible && cardsVis > 0.6) {
+      const hit = ray.intersectObjects(cardItems.map((c) => c.m), false)[0];
+      if (hit?.uv) {
+        const i = cardItems.findIndex((c) => c.m === hit.object);
+        const c = cardItems[i];
+        if (Math.abs(i - cardPos) > 0.5) return { kind: "card", step: i };
+        const px = hit.uv.x * c.size[0];
+        const py = (1 - hit.uv.y) * c.size[1];
+        if (inRect(c.btn.open, px, py)) return { kind: "open", url: c.item.url };
+        if (inRect(c.btn.source, px, py)) return { kind: "source", url: c.item.source };
+        return null;
+      }
+    }
+    const ph = ray.intersectObject(phoneScreen, false)[0];
+    if (ph?.uv && content.phone.length) {
+      const px = ph.uv.x * phoneC.c.width;
+      const py = (1 - ph.uv.y) * phoneC.c.height;
+      const it = content.phone[phoneStep];
+      if (inRect(phoneButtons.open, px, py)) return { kind: "open", url: it.url };
+      if (inRect(phoneButtons.source, px, py)) return { kind: "source", url: it.source };
+    }
+    return null;
+  }
+
   function hover(x: number, y: number): string | null {
+    const l = linkAt(x, y);
+    if (l) return l.kind;
     const p = pickAt(x, y);
     if (p?.id !== hovered?.id) {
       hovered = p;
@@ -788,6 +876,9 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     return p?.id ?? null;
   }
   function poke(x: number, y: number): string | null {
+    const l = linkAt(x, y);
+    if (l?.kind === "card") return `step:projects:${l.step}`;
+    if (l?.url) return `open:${l.url}`;
     const p = pickAt(x, y);
     if (!p) return null;
     p.hop = 1;
@@ -901,6 +992,38 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       (tt.mesh.material as THREE.MeshBasicMaterial).opacity = smooth01(0.04, 0.22, f.t) * (1 - smooth01(0.6, 0.8, f.t));
     }
 
+    // Project cards rise out of the ball while you're at that stop.
+    let cvT = 0;
+    if (f.ia === projIdx) cvT = f.t === 0 ? 1 : 1 - smooth01(0, 0.3, f.t);
+    if (f.ib === projIdx && f.ia !== projIdx) cvT = smooth01(0.6, 0.95, f.t);
+    cardsVis += (cvT - cardsVis) * (f.reduced ? 1 : 1 - Math.exp(-dt * 6));
+    cardPos += (cardStep - cardPos) * (f.reduced ? 1 : 1 - Math.exp(-dt * 7));
+    cards.visible = cardsVis > 0.01;
+    beamMat.opacity = cardsVis * 0.05;
+    beam.visible = cards.visible;
+    cardLight.intensity = cardsVis * 0.3;
+    if (cards.visible) {
+      cardItems.forEach((c, i) => {
+        const k = i - cardPos;
+        const ak = Math.min(1, Math.abs(k));
+        const e0 = Math.min(1, Math.max(0, cardsVis * 1.5 - i * 0.18));
+        const e = 1 - Math.pow(1 - e0, 3);
+        const over = 1 + Math.sin(e * Math.PI) * 0.06;
+        c.g.position.set(k * cardW * 1.12, -(1 - e) * 0.18 + Math.sin(time * 1.3 + i * 1.7) * 0.005, -ak * 0.08 - Math.abs(k) * 0.01);
+        c.g.rotation.set(0, -Math.max(-1, Math.min(1, k)) * 0.26, 0);
+        c.g.scale.setScalar(Math.max(0.001, e * over * (1 - ak * 0.2)));
+        const mm = c.m.material as THREE.MeshBasicMaterial;
+        mm.opacity = e;
+        mm.color.setScalar(1 - ak * 0.35);
+        (c.halo.material as THREE.MeshBasicMaterial).opacity = e * (1 - ak) * 0.35;
+        c.g.renderOrder = c.m.renderOrder = c.halo.renderOrder = 10 - Math.round(Math.abs(k) * 2);
+      });
+    }
+
+    // Diplomas: the camera steps from one to the next.
+    const eduTarget = diplomaSpots[Math.min(eduStep, diplomaSpots.length - 1)];
+    if (eduTarget) eduFocus.lerp(eduTarget, f.reduced ? 1 : 1 - Math.exp(-dt * 3.5));
+
     // Little life on the desk.
     for (const s of stems) {
       const amp = 0.018 + rustle * 0.09;
@@ -968,7 +1091,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       vw = Math.max(1, w);
       vh = Math.max(1, h);
       regions = rs;
-      const dpr = Math.min(window.devicePixelRatio || 1, low ? 1 : 1.75);
+      const dpr = Math.min(window.devicePixelRatio || 1, low ? 1.25 : 2);
       renderer.setPixelRatio(dpr);
       renderer.setSize(vw, vh, false);
       composer?.setPixelRatio(dpr);
@@ -978,6 +1101,9 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       camera.updateProjectionMatrix();
       const compact = vw < 760 || vw / vh < 0.9;
       if (xpIdx >= 0) shotList[xpIdx] = compact ? xpPhone : xpDesk;
+      if (projIdx >= 0) shotList[projIdx] = compact ? projPhone : projDesk;
+      if (topIdx >= 0) shotList[topIdx] = compact ? topPhone : topDesk;
+      if (eduIdx >= 0) shotList[eduIdx] = compact ? eduPhone : eduDesk;
       curveCache.clear();
       if (compact !== compactMode) {
         compactMode = compact;
@@ -990,6 +1116,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
         xpStep = step;
         paintXp();
       }
+      if (id === "projects") cardStep = step;
+      if (id === "education") eduStep = step;
       if (id === "finance" && step !== phoneStep) {
         phoneStep = step;
         paintPhoneNow();
