@@ -121,6 +121,7 @@ body {
   height: 100vh;
   height: 100svh;
   overflow: hidden;
+  overflow: clip;
   background: #120d09;
 }
 .desk-js .desk-layer {

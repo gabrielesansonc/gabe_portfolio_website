@@ -318,9 +318,16 @@ function init() {
   layout();
   root.classList.add("is-ready");
 
-  const hash = location.hash.slice(1);
-  const start = scenes.findIndex((s) => s.id === hash);
-  if (start > 0) scrollToScene(start, 0, false);
+  const goHash = (smooth: boolean) => {
+    // A hash jump can scroll the clipped stage itself; keep it pinned.
+    stage.scrollTop = 0;
+    stage.scrollLeft = 0;
+    const hash = location.hash.slice(1);
+    const start = scenes.findIndex((s) => s.id === hash);
+    if (start >= 0) scrollToScene(start, 0, smooth);
+  };
+  window.addEventListener("hashchange", () => goHash(true));
+  if (location.hash.length > 1) goHash(false);
 }
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
