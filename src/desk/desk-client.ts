@@ -256,8 +256,15 @@ function init() {
       const frac = clamp((window.scrollY - top) / (total * unit), 0, 1);
       progress.style.transform = `scaleX(${frac})`;
     }
+    // Scenes with no nav link of their own light up the nearest earlier one.
+    const navIds = new Set(
+      Array.from(root!.querySelectorAll<HTMLElement>("nav [data-goto]"), (el) => el.dataset.goto),
+    );
+    let k = st.raw > 0.5 ? ib : ia;
+    while (k > 0 && !navIds.has(scenes[k].id)) k--;
+    const current = scenes[k].id;
     root!.querySelectorAll<HTMLElement>("[data-goto]").forEach((el) => {
-      el.classList.toggle("is-active", el.dataset.goto === scenes[st.raw > 0.5 ? ib : ia].id);
+      el.classList.toggle("is-active", el.dataset.goto === current);
     });
   }
 
