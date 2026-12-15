@@ -6,4 +6,4 @@
 set -e
 REPO="${1:?path to the repo}"
 npx esbuild "$REPO/desk3d/world.ts" --bundle --format=esm --minify --target=es2020 \
-  --alias:three="$PWD/node_modules/three/build/three.module.js" --tsconfig-raw={} --legal-comments=eof --outfile="$REPO/public/desk3d/world.js"
+  --alias:three="$PWD/node_modules/three" --tsconfig-raw={} --legal-comments=eof --outfile="$REPO/public/desk3d/world.js"

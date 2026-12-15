@@ -821,3 +821,68 @@ html:not(.desk-js) .desk-goat {
     animation: none;
   }
 }
+
+/* In 3D the experience is drawn on the monitors; keep the HTML for screen readers. */
+.desk .desk-panel.is-in-world {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+  transform: none !important;
+}
+
+/* Education card */
+.desk-edu {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.9rem;
+}
+.desk-edu li {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.8rem 0.95rem;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.edu-school {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: #fff;
+}
+.edu-degree {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.92rem;
+}
+.edu-years {
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+/* Review fixes: keep the HUD and hero readable over a busy scene. */
+.desk-js .desk-hud {
+  padding: 10px 14px 12px;
+  border-radius: 14px;
+  background: rgba(10, 25, 47, 0.55);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.desk-js .desk-hero::before {
+  content: "";
+  position: absolute;
+  inset: -40px -80px -40px -60px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(10, 25, 47, 0.55), rgba(10, 25, 47, 0));
+  pointer-events: none;
+}

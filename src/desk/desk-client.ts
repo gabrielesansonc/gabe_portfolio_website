@@ -3,15 +3,14 @@
 // sub-steps advance) and "moves" (the camera travels to the next scene).
 // The 3D world itself lives in /desk3d/world.js (built from /desk3d/world.ts)
 // and is loaded on demand, so the content works even without WebGL.
-import type { DeskData, DeskScene } from "./render";
+import type { DeskData, DeskScene, WorldContent } from "./render";
 
 type Region = { x: number; y: number; w: number; h: number };
 type State = { i: number; t: number; raw: number; hold: number };
 type Frame = { ia: number; ib: number; t: number; time: number; px: number; py: number; reduced: boolean };
 interface World {
   resize(w: number, h: number, regions: Region[]): void;
-  screenQuad(id: string): [number, number][] | null;
-  measureScreen(idx: number, r: Region): { w: number; h: number } | null;
+  setStep(id: string, step: number): void;
   hover(x: number, y: number): string | null;
   poke(x: number, y: number): string | null;
   draw(f: Frame): void;
@@ -21,7 +20,7 @@ type WorldModule = {
   createWorld(
     canvas: HTMLCanvasElement,
     ids: string[],
-    opts: { lowPower: boolean; goatSrc: string; onProgress?: (p: number) => void },
+    opts: { lowPower: boolean; goatSrc: string; content: WorldContent; onProgress?: (p: number) => void },
   ): Promise<World>;
 };
 
@@ -29,10 +28,10 @@ const WORLD_URL = "/desk3d/world.js";
 
 const TIPS: Record<string, string> = {
   about: "Framed photo · About me",
-  experience: "Portrait monitor · Experience",
-  projects: "Trophy · World Cup model",
-  football: "Football · Football projects",
-  "on-screen": "Curved monitor · More projects",
+  experience: "Monitors · Experience",
+  projects: "Football · Football projects",
+  finance: "Phone · Finance projects",
+  education: "Diplomas · Education",
   keys: "Keyboard · click to type",
   plant: "ZZ plant · give it a shake",
   cup: "Coffee cup · refuel",
@@ -99,7 +98,6 @@ function init() {
   let unit = 1;
   let starts: number[] = [];
   let total = 0;
-  let screenMode: boolean[] = scenes.map(() => false);
   const lastStep: number[] = scenes.map(() => -1);
   let uTarget = 0;
   let uCur = 0;
@@ -112,7 +110,7 @@ function init() {
 
   const compact = () => vw < 760 || vw / vh < 0.9;
 
-  function region(scene: DeskScene, asCard: boolean): Region {
+  function region(scene: DeskScene): Region {
     const top = compact() ? 56 : 72;
     if (scene.kind === "hero") {
       const y = vh * (compact() ? 0.3 : 0.2);
@@ -122,12 +120,13 @@ function init() {
       if (compact()) return { x: 0, y: top, w: vw, h: vh * 0.45 - top };
       return { x: 0, y: top, w: vw * 0.55, h: vh - top };
     }
-    if (scene.kind === "card" || asCard) {
+    if (scene.kind === "card") {
       if (compact()) return { x: 8, y: top, w: vw - 16, h: vh * 0.5 - top };
       const cardW = Math.min(440, vw * 0.38);
       return { x: 24, y: top, w: vw - cardW - 80, h: vh - top - 24 };
     }
-    return { x: 24, y: top + 8, w: vw - 48, h: vh - top - 40 };
+    if (compact()) return { x: 8, y: top + 8, w: vw - 16, h: vh - top - 60 };
+    return { x: 24, y: top + 8, w: vw - 48, h: vh - top - 72 };
   }
 
   function scrollUnits(): number {
@@ -148,31 +147,11 @@ function init() {
     total = u;
     track.style.height = `${total * unit + vh}px`;
 
-    if (world) {
-      // Measure each monitor with the screen framing, then decide if it's readable.
-      world.resize(vw, vh, scenes.map((s) => region(s, false)));
-      screenMode = scenes.map((s, i) => {
-        if (s.kind !== "screen" || compact()) return false;
-        const m = world!.measureScreen(i, region(s, false));
-        return !!m && Math.min(m.w, m.h) >= 340;
-      });
-      world.resize(vw, vh, scenes.map((s, i) => region(s, s.kind === "screen" && !screenMode[i])));
-    } else {
-      screenMode = scenes.map(() => false);
-    }
+    if (world) world.resize(vw, vh, scenes.map((s) => region(s)));
     scenes.forEach((s, i) => {
-      const p = panels[i];
-      if (!p || s.kind !== "screen") return;
-      p.classList.toggle("is-card", !screenMode[i]);
-      if (screenMode[i] && world) {
-        const m = world.measureScreen(i, region(s, false))!;
-        p.style.width = `${Math.round(m.w)}px`;
-        p.style.height = `${Math.round(m.h)}px`;
-      } else {
-        p.style.width = "";
-        p.style.height = "";
-        p.style.transform = "";
-      }
+      // In 3D the experience lives on the monitors; its HTML stays for screen readers.
+      if (s.kind === "screen") panels[i]?.classList.toggle("is-in-world", !!world);
+      if (s.kind === "screen") panels[i]?.classList.toggle("is-card", !world);
     });
     uTarget = scrollUnits();
     uCur = uTarget;
@@ -193,23 +172,10 @@ function init() {
     return { i: 0, t: 0, raw: 0, hold: 0 };
   }
 
-  // Homography that maps a w x h box onto the quad (CSS matrix3d).
-  function quadMatrix(w: number, h: number, p: number[][]): string {
-    const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = p;
-    const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
-    const dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
-    const den = dx1 * dy2 - dx2 * dy1;
-    const g = (dx3 * dy2 - dx2 * dy3) / den;
-    const hh = (dx1 * dy3 - dx3 * dy1) / den;
-    const a = (x1 - x0 + g * x1) / w, b = (x3 - x0 + hh * x3) / h;
-    const d = (y1 - y0 + g * y1) / w, e = (y3 - y0 + hh * y3) / h;
-    const gw = g / w, hw = hh / h;
-    return `matrix3d(${a},${d},0,${gw},${b},${e},0,${hw},0,0,1,0,${x0},${y0},0,1)`;
-  }
-
   function setStep(idx: number, step: number) {
     if (lastStep[idx] === step) return;
     lastStep[idx] = step;
+    world?.setStep(scenes[idx].id, step);
     const p = panels[idx];
     if (!p) return;
     p.querySelectorAll<HTMLElement>("[data-step]").forEach((el) =>
@@ -243,16 +209,18 @@ function init() {
       let vis = 0;
       if (idx === ia) vis = st.raw === 0 ? 1 : 1 - smooth(0.0, 0.28, st.raw);
       if (idx === ib && ib !== ia && st.raw > 0) vis = Math.max(vis, smooth(0.72, 1, st.raw));
+      vis = vis * vis; // fade out fast so a half-faded card doesn't hang over the scene
       if (reduced.matches) vis = vis > 0.5 ? 1 : 0;
       p.style.opacity = String(vis);
       p.style.visibility = vis > 0.02 ? "visible" : "hidden";
       p.toggleAttribute("inert", vis < 0.5);
       p.classList.toggle("is-on", vis > 0.5);
 
-      if (s.kind === "screen" && screenMode[idx] && world && vis > 0) {
-        const q = world.screenQuad(s.id);
-        if (q) p.style.transform = quadMatrix(p.offsetWidth, p.offsetHeight, q);
-      } else if (s.kind === "card" || (s.kind === "screen" && !screenMode[idx])) {
+      if (s.kind === "screen" && world) {
+        p.style.opacity = "1";
+        p.style.visibility = "visible";
+        p.toggleAttribute("inert", false);
+      } else if (s.kind === "card" || s.kind === "screen") {
         const off = (1 - vis) * 24;
         p.style.transform = compact() ? `translate3d(0,${off}px,0)` : `translate3d(${off}px,-50%,0)`;
       }
@@ -422,12 +390,14 @@ function init() {
       const mod = (await import(/* @vite-ignore */ WORLD_URL)) as WorldModule;
       const w = await mod.createWorld(canvas, ids, {
         lowPower: low,
-        goatSrc: "/desk/goat.webp",
+        goatSrc: "/desk/goat-toon.webp",
+        content: data.world,
         onProgress: (p) => {
           if (loaderBar) loaderBar.style.transform = `scaleX(${p})`;
         },
       });
       world = w;
+      lastStep.fill(-1);
       layout();
       root.classList.add("is-3d");
       wake();

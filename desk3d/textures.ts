@@ -97,7 +97,7 @@ export const floorTex = () => {
 
 export const plaster = () => {
   const t = canvasTex(512, 512, (g, w, h) => {
-    g.fillStyle = "#8f877d";
+    g.fillStyle = "#e9e4dc";
     g.fillRect(0, 0, w, h);
     for (let i = 0; i < 6000; i++) {
       const v = rnd() < 0.5 ? 0 : 255;

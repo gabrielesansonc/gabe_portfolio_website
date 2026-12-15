@@ -13,6 +13,17 @@ export interface SiteContent {
   experience: ExperienceProps[];
   projects: ProjectProps[];
   about: AboutProps;
+  education?: EducationProps[];
+}
+
+export interface EducationProps {
+  school: string;
+  degree: string;
+  field: string;
+  startYear: string;
+  endYear: string;
+  /** Colors for the diploma on the desk wall. */
+  colors?: { primary: string; secondary: string };
 }
 
 export interface HeroProps {
@@ -36,8 +47,8 @@ export interface ProjectProps {
   image: string;
   linkPreview?: string;
   linkSource?: string;
-  /** Where the project lives on the desk page. Defaults to the curved monitor. */
-  deskSpot?: "trophy" | "ball" | "monitor";
+  /** Where the project lives on the desk page: the ball under the desk or the phone on it. */
+  deskSpot?: "ball" | "phone";
 }
 
 export interface AboutProps {

@@ -85,7 +85,7 @@ export const SITE_CONTENT: SiteContent = {
       linkPreview: "https://world-cup-simulator-nine.vercel.app",
       linkSource: "https://github.com/gabrielesansonc/world_cup_simulator",
       image: "/wc.png",
-      deskSpot: "trophy",
+      deskSpot: "ball",
     },
     {
       name: "Demystifying xG in Football",
@@ -109,7 +109,7 @@ export const SITE_CONTENT: SiteContent = {
       linkPreview: "https://gabrielesansonc.github.io/ModernPortfolioTheoryViz/",
       linkSource: "https://github.com/gabrielesansonc/ModernPortfolioTheoryViz",
       image: "/portfolio.png",
-      deskSpot: "monitor",
+      deskSpot: "phone",
     },
     // {
     //   name: "Wine Preference Predictive Calculator",
@@ -124,7 +124,7 @@ export const SITE_CONTENT: SiteContent = {
       linkPreview: "https://gabrielesansonc.github.io/market_simulation/",
       linkSource: "https://github.com/gabrielesansonc/market_simulation",
       image: "/kalshi.png",
-      deskSpot: "monitor",
+      deskSpot: "phone",
     },
   ],
   about: {
@@ -133,6 +133,24 @@ export const SITE_CONTENT: SiteContent = {
     `,
     image: "/gabe_goat.png",
   },
+  education: [
+    {
+      school: "Georgia Institute of Technology",
+      degree: "Master of Science",
+      field: "Data Science",
+      startYear: "2023",
+      endYear: "2024",
+      colors: { primary: "#B3A369", secondary: "#003057" },
+    },
+    {
+      school: "The Pennsylvania State University",
+      degree: "Bachelor of Science",
+      field: "Industrial Engineering",
+      startYear: "2017",
+      endYear: "2021",
+      colors: { primary: "#1E407C", secondary: "#96BEE6" },
+    },
+  ],
 };
 
 // #5755ff

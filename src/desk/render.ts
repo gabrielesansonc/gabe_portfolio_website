@@ -1,7 +1,7 @@
 // Renders the scroll-through desk as an HTML string.
 // Kept framework-free on purpose: Astro injects it with set:html, and the same
 // function can render a static preview outside Astro.
-import type { ProjectProps, SiteConfig, SiteContent } from "../types";
+import type { EducationProps, ExperienceProps, ProjectProps, SiteConfig, SiteContent } from "../types";
 
 export type SceneKind = "hero" | "card" | "screen" | "contact";
 
@@ -14,8 +14,17 @@ export interface DeskScene {
   hold: number;
 }
 
+/** What the 3D world draws on its own screens, signs and diplomas. */
+export interface WorldContent {
+  titles: Record<string, string>;
+  experience: { company: string; position: string; dates: string; points: string[] }[];
+  phone: { name: string; summary: string; image: string; url: string }[];
+  education: { school: string; degree: string; field: string; years: string; primary: string; secondary: string }[];
+}
+
 export interface DeskData {
   scenes: DeskScene[];
+  world: WorldContent;
 }
 
 // Screenshots used on the desk (optimized copies in /public/desk).
@@ -96,6 +105,7 @@ const cardScene = (
 
 export function buildScenes(content: SiteContent): DeskScene[] {
   const groups = groupProjects(content.projects);
+  const edu = content.education ?? [];
   const scenes: DeskScene[] = [
     { id: "top", label: "The desk", kind: "hero", steps: 1, hold: 0.35 },
     { id: "about", label: "About me", kind: "card", steps: 1, hold: 0.8 },
@@ -107,34 +117,50 @@ export function buildScenes(content: SiteContent): DeskScene[] {
       hold: 0.5 + 0.55 * content.experience.length,
     },
   ];
-  if (groups.trophy.length)
-    scenes.push({ id: "projects", label: "World Cup model", kind: "card", steps: groups.trophy.length, hold: 0.3 + 0.55 * groups.trophy.length });
   if (groups.ball.length)
-    scenes.push({
-      id: groups.trophy.length ? "football" : "projects",
-      label: "Football projects",
-      kind: "card",
-      steps: groups.ball.length,
-      hold: 0.3 + 0.55 * groups.ball.length,
-    });
-  if (groups.monitor.length)
-    scenes.push({ id: "on-screen", label: "On my monitor", kind: "screen", steps: groups.monitor.length, hold: 0.3 + 0.55 * groups.monitor.length });
-  scenes.push({ id: "contact", label: "Contact", kind: "contact", steps: 1, hold: 0.6 });
+    scenes.push({ id: "projects", label: "Football projects", kind: "card", steps: groups.ball.length, hold: 0.3 + 0.55 * groups.ball.length });
+  if (groups.phone.length)
+    scenes.push({ id: "finance", label: "Finance projects", kind: "card", steps: groups.phone.length, hold: 0.3 + 0.55 * groups.phone.length });
+  if (edu.length) scenes.push({ id: "education", label: "Education", kind: "card", steps: 1, hold: 0.8 });
+  scenes.push({ id: "contact", label: "Let's talk", kind: "contact", steps: 1, hold: 0.6 });
   return scenes;
 }
 
 function groupProjects(projects: ProjectProps[]) {
-  const trophy = projects.filter((p) => p.deskSpot === "trophy");
-  const ball = projects.filter((p) => p.deskSpot === "ball");
-  const monitor = projects.filter((p) => !p.deskSpot || p.deskSpot === "monitor");
-  return { trophy, ball, monitor };
+  const ball = projects.filter((p) => !p.deskSpot || p.deskSpot === "ball");
+  const phone = projects.filter((p) => p.deskSpot === "phone");
+  return { ball, phone };
+}
+
+const points = (job: ExperienceProps): string[] => (Array.isArray(job.summary) ? job.summary : [job.summary]);
+
+export function worldContent(content: SiteContent, scenes: DeskScene[]): WorldContent {
+  const groups = groupProjects(content.projects);
+  return {
+    titles: Object.fromEntries(scenes.map((s) => [s.id, s.label])),
+    experience: content.experience.map((j) => ({
+      company: j.company,
+      position: j.position,
+      dates: `${j.startDate} to ${j.endDate}`,
+      points: points(j),
+    })),
+    phone: groups.phone.map((p) => ({ name: p.name, summary: p.summary, image: shot(p), url: p.linkPreview ?? "" })),
+    education: (content.education ?? []).map((e: EducationProps) => ({
+      school: e.school,
+      degree: e.degree,
+      field: e.field,
+      years: `${e.startYear} to ${e.endYear}`,
+      primary: e.colors?.primary ?? "#0A192F",
+      secondary: e.colors?.secondary ?? "#2B6AF5",
+    })),
+  };
 }
 
 export function renderDesk(config: SiteConfig, content: SiteContent): string {
   const { hero, about, experience } = content;
   const groups = groupProjects(content.projects);
   const scenes = buildScenes(content);
-  const data: DeskData = { scenes };
+  const data: DeskData = { scenes, world: worldContent(content, scenes) };
   const has = (id: string) => scenes.some((s) => s.id === id);
 
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -154,6 +180,7 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
     ["about", "About"],
     ["experience", "Experience"],
     ["projects", "Projects"],
+    ["education", "Education"],
     ["contact", "Contact"],
   ].filter(([id]) => has(id));
 
@@ -185,7 +212,7 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
 <section class="desk-panel desk-card" id="about" data-scene="about" style="${style("blue")}" aria-label="About me">
   <p class="desk-eyebrow">The frame on my desk</p>
   <h2 class="desk-title">About me</h2>
-  <img class="desk-goat" src="/desk/goat.webp" width="600" height="779" alt="${esc(hero.name)} holding a goat" loading="lazy" />
+  <img class="desk-goat" src="/desk/goat-toon.webp" width="600" height="779" alt="${esc(hero.name)} holding a goat" loading="lazy" />
   <p class="desk-text">${esc(about.description.trim())}</p>
   ${summaryLines.map((l) => `<p class="desk-text desk-text--muted">${esc(l)}</p>`).join("")}
 </section>`;
@@ -217,48 +244,25 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
   </div>
 </section>`;
 
-  const trophyPanel = groups.trophy.length
-    ? cardScene("projects", "The trophy on my desk", "A trophy for a World Cup model", "yellow", groups.trophy)
-    : "";
   const ballPanel = groups.ball.length
-    ? cardScene(
-        groups.trophy.length ? "football" : "projects",
-        "The ball under my desk",
-        "Football, with data",
-        "orange",
-        groups.ball,
-      )
+    ? cardScene("projects", "The ball under my desk", "Football, with data", "orange", groups.ball)
     : "";
-
-  const monitorPanel = groups.monitor.length
+  const phonePanel = groups.phone.length
+    ? cardScene("finance", "The phone on my desk", "Markets, simulated", "yellow", groups.phone)
+    : "";
+  const edu = content.education ?? [];
+  const eduPanel = edu.length
     ? `
-<section class="desk-panel desk-screen desk-screen--wide" id="on-screen" data-scene="on-screen" style="${style("lime")}" aria-label="More projects">
-  <div class="desk-window">
-    <div class="desk-chrome"><i></i><i></i><i></i>
-      <div class="desk-tabs" role="tablist" aria-label="More projects">${groups.monitor
-        .map(
-          (p, i) =>
-            `<button type="button" class="desk-tab" data-goto-step="${i}">${esc(p.name)}</button>`,
-        )
-        .join("")}</div>
-    </div>
-    <div class="desk-window-body">
-      ${groups.monitor
-        .map(
-          (p, i) => `
-      <article class="desk-step desk-browser" data-step="${i}">
-        <img class="desk-shot" src="${esc(shot(p))}" alt="Screenshot of ${esc(p.name)}" loading="lazy" decoding="async" />
-        <div class="desk-browser-text">
-          <p class="desk-eyebrow">Running on my monitor</p>
-          <h3 class="desk-title">${esc(p.name)}</h3>
-          <p class="desk-text">${esc(p.summary)}</p>
-          ${projectLinks(p)}
-        </div>
-      </article>`,
-        )
-        .join("")}
-    </div>
-  </div>
+<section class="desk-panel desk-card" id="education" data-scene="education" style="${style("lime")}" aria-label="Education">
+  <p class="desk-eyebrow">On the wall above my desk</p>
+  <h2 class="desk-title">Education</h2>
+  <ul class="desk-edu">${edu
+    .map(
+      (e) => `
+    <li><span class="edu-school">${esc(e.school)}</span><span class="edu-degree">${esc(e.degree)}, ${esc(e.field)}</span><span class="edu-years">${esc(e.startYear)} to ${esc(e.endYear)}</span></li>`,
+    )
+    .join("")}
+  </ul>
 </section>`
     : "";
 
@@ -281,15 +285,15 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
   <div class="desk-track">
     <div class="desk-stage">
       <canvas class="desk-canvas" aria-hidden="true"></canvas>
-      <p class="desk-sr">A 3D model of Gabriel's desk: a portrait monitor and a curved monitor, a yellow keyboard, a ZZ plant, a framed photo of Gabriel with a goat, a small trophy and a football under the desk.</p>
+      <p class="desk-sr">A 3D model of Gabriel's desk: two monitors with code on them, a yellow keyboard, a phone lying on the desk, a ZZ plant, a framed photo of Gabriel with a goat, two diplomas on the wall and a football under the desk.</p>
       <div class="desk-shade" aria-hidden="true"></div>
       ${hud}
       ${heroPanel}
       ${aboutPanel}
       ${xpPanel}
-      ${trophyPanel}
       ${ballPanel}
-      ${monitorPanel}
+      ${phonePanel}
+      ${eduPanel}
       ${contactPanel}
     </div>
   </div>
