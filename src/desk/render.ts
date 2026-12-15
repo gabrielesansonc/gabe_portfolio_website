@@ -230,6 +230,7 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
   <nav aria-label="Sections"><ul>${navTargets
     .map(([id, text]) => `<li><a href="#${id}" data-goto="${id}">${text}</a></li>`)
     .join("")}</ul></nav>
+  <a class="desk-resume" href="/">3D view</a>
   <div class="desk-progress" aria-hidden="true"><span></span></div>
 </header>`;
 
@@ -237,7 +238,7 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
 <section class="desk-panel desk-hero" id="top" data-scene="top">
   <h1>${esc(hero.name)}</h1>
   <p class="desk-role">${esc(hero.specialty)}</p>
-  <p class="desk-cue">Scroll to start</p>
+  <a class="desk-cue" href="#about" data-goto="about">Scroll to start</a>
 </section>`;
 
   const summaryLines = hero.summary
@@ -319,12 +320,29 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
 <div class="desk" id="desk">
   <script type="application/json" id="desk-data">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>
   ${nav}
+  <div class="desk-player" hidden>
+    <button type="button" class="desk-sound" aria-pressed="false" aria-label="Intro sound">
+      <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7" aria-hidden="true">
+        <path d="M2 8v4m4-8v12m4-10v8m4-12v16m4-11v6"/>
+      </svg><span>Sound off</span>
+    </button>
+    <button type="button" class="desk-skip">Skip intro</button>
+  </div>
   <div class="desk-track">
     <div class="desk-stage">
       <canvas class="desk-canvas" aria-hidden="true"></canvas>
       <p class="desk-sr">A 3D model of Gabriel's desk: two monitors with code on them, a yellow keyboard, a phone lying on the desk, a ZZ plant, a framed photo of Gabriel with a goat, two diplomas on the wall and a football under the desk.</p>
       <div class="desk-shade" aria-hidden="true"></div>
       ${hud}
+      <div class="desk-pages" hidden>
+        <button type="button" aria-label="Previous item">‹</button>
+        <span aria-live="polite"></span>
+        <button type="button" aria-label="Next item">›</button>
+      </div>
+      <div class="desk-utils">
+        <button class="desk-replay" type="button"><span aria-hidden="true">↻</span> Replay with sound</button>
+        <a href="?read">Text view</a>
+      </div>
       ${heroPanel}
       ${aboutPanel}
       ${xpPanel}

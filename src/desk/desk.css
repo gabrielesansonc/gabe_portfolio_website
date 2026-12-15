@@ -85,7 +85,9 @@ body {
   font-size: 14px;
   text-decoration: none;
   color: var(--muted);
-  transition: color 0.2s, background 0.2s;
+  transition:
+    color 0.2s,
+    background 0.2s;
 }
 .desk-nav nav a:hover,
 .desk-nav nav a.is-active {
@@ -136,10 +138,9 @@ body {
   background: radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(5, 10, 20, 0.55) 100%);
 }
 
-/* ---------- 3D canvas, loader, HUD ---------- */
+/* ---------- 3D canvas and loader ---------- */
 .desk-canvas,
 .desk-loader,
-.desk-hud,
 .desk-tip {
   display: none;
 }
@@ -172,7 +173,9 @@ body {
   inset: 0;
   z-index: 3;
   pointer-events: none;
-  transition: opacity 0.6s ease, visibility 0.6s;
+  transition:
+    opacity 0.6s ease,
+    visibility 0.6s;
 }
 .desk-js .desk.is-3d .desk-loader {
   opacity: 0;
@@ -200,74 +203,6 @@ body {
   transform-origin: 0 50%;
   transform: scaleX(0.05);
   transition: transform 0.4s ease;
-}
-.desk-js .desk-hud {
-  display: block;
-  position: absolute;
-  left: clamp(16px, 3vw, 40px);
-  bottom: 20px;
-  z-index: 6;
-  pointer-events: none;
-  color: #fff;
-  font-family: var(--font-display);
-}
-.hud-stop {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
-}
-.hud-num {
-  font-size: 30px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-.hud-of {
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.5);
-}
-.hud-label {
-  margin-left: 8px;
-  font-size: 12px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.8);
-}
-.hud-track {
-  display: flex;
-  gap: 6px;
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.hud-track li {
-  width: 18px;
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.2);
-  transition: background 0.3s ease, width 0.3s ease;
-}
-.hud-track li.is-done {
-  background: rgba(255, 255, 255, 0.6);
-}
-.hud-track li.is-on {
-  width: 34px;
-  background: #ffe600;
-  box-shadow: 0 0 10px rgba(255, 230, 0, 0.6);
-}
-.hud-hint {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 10px 0 0;
-  font-family: var(--font-sans, inherit);
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.55);
-  transition: opacity 0.4s ease;
-}
-.desk-js .desk[data-stop]:not([data-stop="top"]) .hud-hint {
-  opacity: 0;
 }
 .desk-js .desk-tip {
   display: block;
@@ -350,7 +285,9 @@ body {
   font-weight: 600;
   font-size: 14px;
   text-decoration: none;
-  transition: transform 0.15s, box-shadow 0.15s;
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s;
 }
 .desk-btn:hover {
   transform: translateY(-1px);
@@ -392,7 +329,7 @@ body {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: clamp(42px, 7.2vw, 112px);
+  font-size: clamp(40px, min(6.7vw, 10vh), 104px);
   line-height: 0.92;
   letter-spacing: -0.03em;
 }
@@ -409,7 +346,7 @@ body {
   display: none;
 }
 .desk-js .desk-hero {
-  top: clamp(68px, 9vh, 96px);
+  top: clamp(70px, 10vh, 110px);
   left: clamp(18px, 4vw, 64px);
   padding: 0;
   color: #fff;
@@ -427,36 +364,15 @@ body {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   text-shadow: none;
-  animation: desk-blink 1.6s ease-in-out infinite;
+  text-decoration: none;
+  pointer-events: auto;
+  animation: desk-blink 2.8s ease-in-out infinite;
 }
 @keyframes desk-blink {
-  50% { opacity: 0.45; }
+  50% {
+    opacity: 0.82;
+  }
 }
-.desk-mouse {
-  width: 14px;
-  height: 22px;
-  border: 1.5px solid rgba(255, 255, 255, 0.8);
-  border-radius: 8px;
-  position: relative;
-}
-.desk-mouse::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 4px;
-  width: 2px;
-  height: 5px;
-  margin-left: -1px;
-  border-radius: 2px;
-  background: #fff;
-  animation: desk-wheel 1.6s ease-in-out infinite;
-}
-@keyframes desk-wheel {
-  0% { transform: translateY(0); opacity: 1; }
-  70% { transform: translateY(7px); opacity: 0; }
-  100% { transform: translateY(0); opacity: 0; }
-}
-
 /* Cards next to objects */
 .desk-js .desk-card,
 .desk-js .desk-screen.is-card {
@@ -589,7 +505,9 @@ html:not(.desk-js) .desk-goat {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.02);
-  transition: border-color 0.3s, background 0.3s;
+  transition:
+    border-color 0.3s,
+    background 0.3s;
 }
 .xp-job.is-active {
   border-color: color-mix(in srgb, var(--accent) 70%, transparent);
@@ -650,65 +568,6 @@ html:not(.desk-js) .desk-goat {
   padding: 5cqw;
 }
 
-/* Browser on the curved monitor */
-.desk-tabs {
-  display: flex;
-  gap: 4px;
-  min-width: 0;
-  overflow: hidden;
-}
-.desk-tab {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 260px;
-  padding: 6px 12px;
-  border: 0;
-  border-radius: 8px 8px 0 0;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-.desk-tab.is-active {
-  background: var(--navy);
-  color: #fff;
-}
-.desk-browser {
-  display: grid;
-  gap: 20px;
-}
-.desk-js .desk-browser:not(.is-active) {
-  display: none;
-}
-.desk-js .desk-screen:not(.is-card) .desk-browser {
-  grid-template-columns: 1.25fr 1fr;
-  align-items: center;
-  height: 100%;
-  gap: 3.5cqw;
-}
-.desk-js .desk-screen:not(.is-card) .desk-browser .desk-shot {
-  margin: 0;
-  height: 100%;
-  max-height: 100%;
-  aspect-ratio: auto;
-}
-.desk-js .desk-screen:not(.is-card) .desk-browser .desk-title {
-  font-size: clamp(18px, 3.4cqw, 44px);
-}
-.desk-js .desk-screen:not(.is-card) .desk-browser .desk-text {
-  font-size: clamp(12px, 1.7cqw, 20px);
-}
-.desk-js .desk-screen:not(.is-card) .desk-chrome {
-  font-size: clamp(10px, 1.2cqw, 15px);
-}
-.desk-js .desk-screen:not(.is-card) .desk-tab {
-  font-size: clamp(10px, 1.2cqw, 15px);
-}
-
 /* Contact */
 .desk-js .desk-contact {
   right: clamp(16px, 4vw, 64px);
@@ -716,16 +575,10 @@ html:not(.desk-js) .desk-goat {
   transform: translateY(-50%);
   width: min(480px, 40%);
   padding: 32px;
-  border-radius: 24px;
-  text-align: center;
-  background: rgba(10, 25, 47, 0.9);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  border: 1px solid var(--line);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+  text-align: left;
 }
 .desk-contact .desk-title {
-  font-size: clamp(30px, 4vw, 48px);
+  font-size: clamp(34px, 4.5vw, 76px);
 }
 .desk-social {
   display: flex;
@@ -768,9 +621,12 @@ html:not(.desk-js) .desk-goat {
     scrollbar-width: none;
   }
   .desk-nav nav a {
-    padding: 6px 7px;
-    font-size: 11.5px;
+    padding: 9px clamp(3px, calc(8vw - 24px), 7px);
+    font-size: clamp(10px, 3vw, 12px);
     white-space: nowrap;
+  }
+  .can-resume .desk-brand {
+    display: none;
   }
   .desk-nav ul {
     gap: 0;
@@ -794,6 +650,9 @@ html:not(.desk-js) .desk-goat {
   .desk-js .desk-hero {
     top: 64px;
   }
+  .desk-js .desk-hero h1 {
+    font-size: clamp(34px, 10.5vw, 54px);
+  }
   .desk-js .desk-contact {
     left: 10px;
     right: 10px;
@@ -802,26 +661,6 @@ html:not(.desk-js) .desk-goat {
     width: auto;
     padding: 22px 18px;
     transform: none;
-  }
-  .desk-js .desk-hud {
-    bottom: auto;
-    top: 60px;
-    right: 16px;
-    left: auto;
-    text-align: right;
-  }
-  .hud-num {
-    font-size: 22px;
-  }
-  .hud-label,
-  .hud-hint {
-    display: none;
-  }
-  .desk-js .desk-hud {
-    transition: opacity 0.3s ease;
-  }
-  .desk-js .desk[data-stop="top"] .desk-hud {
-    opacity: 0;
   }
   .desk-text {
     font-size: 14px;
@@ -832,7 +671,6 @@ html:not(.desk-js) .desk-goat {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .desk-mouse::after,
   .desk-js .desk-cue {
     animation: none;
   }
@@ -886,14 +724,6 @@ html:not(.desk-js) .desk-goat {
   letter-spacing: 0.04em;
 }
 
-/* Review fixes: keep the HUD and hero readable over a busy scene. */
-.desk-js .desk-hud {
-  padding: 10px 14px 12px;
-  border-radius: 14px;
-  background: rgba(10, 25, 47, 0.55);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
 .desk-js .desk-hero::before {
   content: "";
   position: absolute;
@@ -908,17 +738,17 @@ html.desk-lock,
 html.desk-lock body {
   overflow: hidden;
 }
+.desk-js .desk.is-intro .desk-utils,
 .desk-js .desk.is-intro .desk-nav,
 .desk-js .desk.is-intro .desk-panel,
 .desk-js .desk.is-intro .desk-tip,
-.desk-js .desk.is-intro .dk3,
 .desk-js .desk.is-intro .desk-shade {
   opacity: 0 !important;
   pointer-events: none;
 }
+.desk-js .desk.intro-reveal .desk-utils,
 .desk-js .desk.intro-reveal .desk-nav,
 .desk-js .desk.intro-reveal .desk-panel,
-.desk-js .desk.intro-reveal .dk3,
 .desk-js .desk.intro-reveal .desk-shade {
   animation: desk-intro-in 1s ease;
 }
@@ -927,33 +757,227 @@ html.desk-lock body {
     opacity: 0;
   }
 }
-.desk-skip {
+.desk-player:not([hidden]),
+.desk-pages:not([hidden]),
+.desk-utils {
+  position: absolute;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 8;
+}
+.desk-player:not([hidden]) {
   position: fixed;
-  right: clamp(16px, 3vw, 32px);
-  bottom: clamp(16px, 3vh, 32px);
-  z-index: 30;
-  padding: 10px 18px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: 999px;
-  background: rgba(10, 25, 47, 0.55);
+  justify-content: space-between;
+  inset-inline: clamp(16px, 3vw, 40px);
+  z-index: 50;
+  pointer-events: none;
+}
+.desk-utils {
+  right: clamp(14px, 2.5vw, 32px);
+}
+.desk-pages:not([hidden]) {
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.desk-utils > *,
+.desk-pages,
+.desk-player button,
+.desk-resume {
   color: #fff;
-  font: 500 14px/1 "Be Vietnam Pro", system-ui, sans-serif;
-  letter-spacing: 0.01em;
+  background: rgb(8 19 39 / 82%);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgb(255 255 255 / 24%);
+  border-radius: 30px;
+  font: 500 13px/1 var(--font-sans);
+  text-decoration: none;
+  pointer-events: auto;
+}
+.desk-player button,
+.desk-utils > *,
+.desk-resume {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  padding: 0 16px;
+  min-height: 42px;
   cursor: pointer;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  opacity: 0;
-  transform: translateY(6px);
-  transition: opacity 0.4s ease, transform 0.4s ease, background 0.2s ease, border-color 0.2s ease;
 }
-.desk-skip.is-on {
-  opacity: 1;
-  transform: none;
-  transition: opacity 0.6s ease 0.9s, transform 0.6s ease 0.9s, background 0.2s ease, border-color 0.2s ease;
+.desk-sound svg,
+.desk-replay span {
+  color: #ffd778;
 }
-.desk-skip:hover,
-.desk-skip:focus-visible {
-  background: rgba(43, 106, 245, 0.85);
-  border-color: #2b6af5;
-  outline: none;
+.desk-sound[aria-pressed="false"] svg {
+  opacity: 0.55;
+}
+.desk-replay span {
+  font-size: 19px;
+}
+.desk-pages button {
+  border: 0;
+  background: transparent;
+  color: #ffdb76;
+  font-size: 24px;
+  width: 44px;
+  height: 40px;
+  cursor: pointer;
+}
+.desk-utils > :hover,
+.desk-player button:hover {
+  background: #21467e;
+}
+html:not(.can-resume) .desk-resume,
+.desk:not(.is-3d) .desk-utils,
+.desk:not([data-stop="top"]) .desk-replay {
+  display: none;
+}
+.desk-js .desk.is-3d:not(.is-intro) .desk-panel.is-in-world:focus-within {
+  clip: auto !important;
+  clip-path: none !important;
+  width: min(380px, 92vw) !important;
+  height: auto !important;
+  top: 84px;
+  bottom: auto;
+  left: auto;
+  right: 4vw;
+  white-space: normal !important;
+  overflow: auto !important;
+  padding: 18px !important;
+  background: #0a192f;
+}
+html:not(.desk-js) .desk-nav {
+  position: sticky;
+  background: #0a192f;
+}
+html:not(.desk-js) .desk-panel {
+  scroll-margin-top: 84px;
+}
+html:not(.desk-js) .desk-cue {
+  display: none;
+}
+html:not(.desk-js) .desk-hero {
+  padding-block: 52px;
+}
+html:not(.desk-js) .desk-panel + .desk-panel {
+  border-top: 1px solid var(--line);
+}
+html:not(.desk-js) .desk-step + article {
+  margin-top: 38px;
+}
+html:not(.desk-js) .desk-shot {
+  margin-top: 20px;
+}
+html:not(.desk-js) .desk-screen {
+  padding-inline: 12px;
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .desk-js .desk-contact {
+    max-height: calc(100svh - 136px);
+    overflow: auto;
+    background: #08152bdb;
+    border-radius: 20px;
+  }
+  .desk-js .desk-contact::before {
+    display: none;
+  }
+  .desk-js .desk-hero h1 {
+    font-size: min(7vw, 10vh);
+  }
+  .desk-js .desk-role {
+    font-size: 18px;
+  }
+  .desk-js .desk-cue {
+    margin-top: 10px;
+  }
+}
+@media (max-width: 759px), (max-aspect-ratio: 9/10) {
+  .desk-pages:not([hidden]) {
+    left: 10px;
+    transform: none;
+    gap: 0;
+  }
+  .desk-utils > *,
+  .desk-pages {
+    font-size: 11px;
+  }
+  .desk-utils > *,
+  .desk-resume {
+    padding-inline: 11px;
+  }
+  .desk-pages button {
+    width: 36px;
+  }
+  .desk-resume {
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .desk-js .desk-contact {
+    bottom: 70px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .desk-replay {
+    display: none;
+  }
+}
+@media (min-width: 760px) and (min-aspect-ratio: 9/10) {
+  .desk-js .desk-hero {
+    top: 45%;
+    transform: translateY(-50%);
+    width: 28vw;
+    pointer-events: none;
+  }
+  .desk-js .desk-hero h1 {
+    font-size: min(7.4vw, 13vh);
+  }
+  .desk-js .desk[data-stop="top"] .desk-utils {
+    left: 4vw;
+    right: 2.5vw;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+  .desk-js .desk[data-stop="top"] .desk-utils a {
+    margin-left: auto;
+  }
+  .desk-js .desk-hero::before {
+    inset: -65vh -24vw -100vh -4vw;
+    background: linear-gradient(90deg, rgba(4, 14, 36, 0.92), rgba(7, 19, 42, 0.76) 36%, transparent 98%);
+  }
+}
+
+/* Match the landing and contact text to the edges of the room. */
+.desk-js .desk-contact::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -100vh -6vw -100vh -18vw;
+  background: linear-gradient(270deg, #08152bf5 10%, #08152bdb 54%, transparent 100%);
+}
+.desk-js .desk-contact .desk-social {
+  justify-content: flex-start;
+}
+.desk-js .desk-contact .desk-eyebrow {
+  color: #ffda7a;
+}
+.desk-js .desk-contact .desk-foot {
+  color: #bac7dd;
+}
+
+.desk-js .desk:not(.is-3d) .desk-panel,
+.desk-js .desk:not(.is-3d) .desk-nav {
+  visibility: hidden !important;
+}
+@media (max-width: 759px), (max-aspect-ratio: 9/10) {
+  .desk-js .desk-contact {
+    text-align: center;
+  }
+  .desk-js .desk-contact .desk-social {
+    justify-content: center;
+  }
+  .desk-js .desk-contact::before {
+    inset: -32vh -12vw -150px;
+    background: linear-gradient(0deg, #08152b 25%, #08152be6 53%, transparent 100%);
+  }
 }

@@ -1,336 +1,390 @@
-// The opening shot: first person at the desk. The room lights flicker on,
-// coffee is poured into the cup, you take a sip, and the camera rises through
-// the steam to the full desk. Everything here is built in code.
 import * as THREE from "three";
-import { canvasTex, glowTex } from "./textures";
-
-/** Seconds the intro runs. Skipping jumps to SKIP_TO for a short reveal. */
-export const INTRO_LEN = 9.6;
-export const INTRO_SKIP_TO = 8.1;
-/** When the page's own text (menu, name) starts to fade back in. */
-export const INTRO_UI_AT = 8.6;
+import { canvasTex, rnd } from "./textures";
+import { INTRO_LEN } from "../src/desk/timing";
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const ss = (a: number, b: number, v: number) => {
-  const x = clamp01((v - a) / (b - a));
-  return x * x * (3 - 2 * x);
-};
-const easeInOut = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
-/** Piecewise-linear keyframes [time, value]. */
-function keys(t: number, k: [number, number][]) {
-  if (t <= k[0][0]) return k[0][1];
-  for (let i = 1; i < k.length; i++) {
-    if (t <= k[i][0]) {
-      const [t0, v0] = k[i - 1];
-      const [t1, v1] = k[i];
-      return v0 + (v1 - v0) * ((t - t0) / (t1 - t0));
-    }
-  }
-  return k[k.length - 1][1];
+const ease = (a: number, b: number, t: number) => THREE.MathUtils.smoothstep(t, a, b);
+const tau = Math.PI * 2;
+
+function lathe(points: number[][], material: THREE.Material) {
+  const profile = points.map(([x, y]) => new THREE.Vector2(x, y));
+  const m = new THREE.Mesh(new THREE.LatheGeometry(profile, 96), material);
+  m.castShadow = m.receiveShadow = true;
+  return m;
 }
 
-// Light switch: dark, two flickers, then on.
-const DARK: [number, number][] = [
-  [0, 1],
-  [0.38, 1],
-  [0.42, 0.35],
-  [0.5, 0.92],
-  [0.6, 0.92],
-  [0.64, 0.25],
-  [0.72, 0.7],
-  [0.8, 0.05],
-  [1.15, 0],
-];
-// Neon sign and monitors power on during the reveal.
-const NEON: [number, number][] = [
-  [0, 0],
-  [7.1, 0],
-  [7.15, 0.9],
-  [7.22, 0.1],
-  [7.32, 1],
-  [7.4, 0.3],
-  [7.55, 1],
-];
-
-const coffeeTex = () =>
-  canvasTex(256, 256, (g, w, h) => {
-    const cx = w / 2;
-    const cy = h / 2;
-    const r = w / 2;
-    const base = g.createRadialGradient(cx, cy, 0, cx, cy, r);
-    base.addColorStop(0, "#1c0c05");
-    base.addColorStop(0.55, "#2c1409");
-    base.addColorStop(0.8, "#6a3b1b");
-    base.addColorStop(0.92, "#b98a57");
-    base.addColorStop(1, "#8a5a32");
-    g.fillStyle = base;
-    g.fillRect(0, 0, w, h);
-    // fine crema speckle
-    for (let k = 0; k < 900; k++) {
-      const a = Math.random() * Math.PI * 2;
-      const rr = Math.sqrt(Math.random()) * r * 0.9;
-      g.globalAlpha = 0.05 + Math.random() * 0.08;
-      g.fillStyle = Math.random() < 0.5 ? "#d2a676" : "#120703";
-      g.fillRect(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, 2, 2);
-    }
-    g.globalAlpha = 1;
+// Profile includes a foot ring, a rolled lip and the entire inside of the cup.
+// UV height follows the porcelain, so the print doesn't stretch over the foot.
+export function makeMug() {
+  const cup = new THREE.Group();
+  const glaze = new THREE.MeshPhysicalMaterial({
+    color: "#fff5df",
+    roughness: 0.27,
+    clearcoat: 0.65,
+    clearcoatRoughness: 0.15,
   });
+  const cobalt = glaze.clone();
+  cobalt.color.set("#123877");
+  const ink = glaze.clone();
+  ink.color.set("#ffffff");
+  ink.map = canvasTex(2048, 640, (g, w, h) => {
+    const grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, "#173766");
+    grad.addColorStop(0.68, "#235397");
+    grad.addColorStop(1, "#0a214b");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 6500; i++) {
+      g.fillStyle = i % 3 ? "rgba(4,17,39,.22)" : "rgba(233,244,255,.21)";
+      g.beginPath();
+      g.arc(rnd() * w, rnd() * h, 0.5 + rnd() * 2.4, 0, tau);
+      g.fill();
+    }
+    // Gold contour lines wrap continuously around the handle.
+    g.strokeStyle = "#efb755";
+    g.lineWidth = 3;
+    for (let j = 0; j < 9; j++) {
+      g.beginPath();
+      for (let x = 0; x <= w; x += 4) {
+        const a = (x / w) * tau;
+        g.lineTo(x, 432 + j * 12 + Math.cos(3 * a + j * 0.11) * 30 + Math.cos(5 * a) * 10);
+      }
+      g.stroke();
+    }
+    g.fillStyle = "#fff1d4";
+    g.textAlign = "center";
+    g.font = '800 178px "Gabarito Variable",sans-serif';
+    for (const x of [0, w / 2, w]) g.fillText("GS", x, 343);
+    g.fillStyle = "#eebf6e";
+    g.fillRect(0, 40, w, 10);
+  });
+  const body = lathe(
+    [
+      [0, 0.001],
+      [0.026, 0.001],
+      [0.027, 0],
+      [0.029, 0],
+      [0.03, 0.002],
+      [0.03, 0.004],
+      [0.032, 0.005],
+      [0.034, 0.007],
+      [0.035, 0.011],
+      [0.036, 0.016],
+      [0.038, 0.043],
+      [0.039, 0.059],
+      [0.039, 0.067],
+      [0.0389, 0.069],
+    ],
+    ink,
+  );
+  const { position, uv } = body.geometry.attributes;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, position.getY(i) / 0.069);
+  const inside = lathe(
+    [
+      [0.0389, 0.069],
+      [0.0386, 0.07],
+      [0.0378, 0.0708],
+      [0.0368, 0.071],
+      [0.0359, 0.0706],
+      [0.0353, 0.0698],
+      [0.035, 0.068],
+      [0.034, 0.04],
+      [0.032, 0.017],
+      [0.03, 0.012],
+      [0.027, 0.009],
+      [0.022, 0.008],
+      [0, 0.008],
+    ],
+    glaze,
+  );
+  const handle = new THREE.CatmullRomCurve3([
+    V(-0.036, 0.055, 0),
+    V(-0.054, 0.058, 0),
+    V(-0.063, 0.05, 0),
+    V(-0.062, 0.035, 0),
+    V(-0.053, 0.023, 0),
+    V(-0.035, 0.016, 0),
+  ]);
+  const loop = new THREE.Mesh(new THREE.TubeGeometry(handle, 52, 0.0056, 16), cobalt);
+  loop.castShadow = true;
+  cup.add(body, inside, loop);
+  return cup;
+}
 
-export interface IntroResult {
-  pos: THREE.Vector3;
-  target: THREE.Vector3;
-  /** Blend toward the scroll camera (0 = intro shot, 1 = scroll camera). */
-  blend: number;
-  /** Extra field-of-view in degrees. */
-  fov: number;
-  neon: number;
-  screens: number;
-  /** 1 = lights off, 0 = lights on. */
-  dark: number;
+function makeKettle() {
+  const kettle = new THREE.Group();
+  const graphite = new THREE.MeshStandardMaterial({ color: "#272734", roughness: 0.32, metalness: 0.58 });
+  const copper = new THREE.MeshStandardMaterial({ color: "#ecab66", roughness: 0.23, metalness: 0.74 });
+  const body = lathe(
+    [
+      [0, 0],
+      [0.062, 0],
+      [0.068, 0.005],
+      [0.069, 0.011],
+      [0.068, 0.018],
+      [0.05, 0.103],
+      [0.043, 0.111],
+      [0.04, 0.114],
+      [0, 0.114],
+    ],
+    graphite,
+  );
+  const lid = lathe(
+    [
+      [0, 0.114],
+      [0.044, 0.114],
+      [0.044, 0.117],
+      [0.013, 0.12],
+      [0.009, 0.13],
+      [0, 0.13],
+    ],
+    copper,
+  );
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.007, 12, 48, Math.PI), graphite);
+  handle.position.set(0.047, 0.063, 0);
+  handle.rotation.z = -Math.PI / 2;
+  const spout = new THREE.CatmullRomCurve3([V(-0.056, 0.024, 0), V(-0.09, 0.042, 0), V(-0.106, 0.105, 0), V(-0.122, 0.134, 0), V(-0.142, 0.135, 0)]);
+  const neck = new THREE.Mesh(new THREE.TubeGeometry(spout, 64, 0.0055, 20), graphite);
+  const lip = new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(spout.getPoint(0.95), spout.getPoint(1)), 2, 0.0058, 24), copper);
+  const mouth = new THREE.Mesh(new THREE.CircleGeometry(0.0056, 24), graphite);
+  mouth.position.copy(spout.getPoint(1));
+  mouth.quaternion.setFromUnitVectors(V(0, 0, 1), spout.getTangent(1));
+  kettle.add(body, lid, handle, neck, lip, mouth);
+  return { kettle, tip: mouth.position };
+}
+
+// The crema, wake and reflections use the same impact point as the falling jet.
+function makeCoffee() {
+  const material = new THREE.ShaderMaterial({
+    uniforms: { clock: { value: 0 }, flow: { value: 0 }, impact: { value: new THREE.Vector2() } },
+    vertexShader: `
+      varying vec2 p;
+      void main(){
+        p = position.xy;
+        gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader: `
+      varying vec2 p;
+      uniform float clock,flow;
+      uniform vec2 impact;
+      float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      float noise(vec2 p){
+        vec2 i=floor(p), f=fract(p);
+        f=f*f*(3.-2.*f);
+        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
+                   mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
+      }
+      void main(){
+        vec2 dp=p-impact;
+        float r=length(p), d=length(dp);
+        float a=2.6*r+clock*.52;
+        vec2 swirl=mat2(cos(a),sin(a),-sin(a),cos(a))*p;
+        float grain=noise(swirl*55.);
+        float n=noise(swirl*4.)+.4*noise(swirl*13.)+.14*grain;
+        float foam=smoothstep(.82,1.08,r*.77+.51*n+flow*.27);
+        vec3 base=mix(vec3(.024,.006,.002),vec3(.27,.068,.009),n*.56);
+        vec3 c=mix(base,vec3(.81,.39,.095)*(.52+.48*grain),foam);
+        float ripple=sin(d*39.-clock*21.+n*2.)*flow*exp(-d*1.4);
+        c*=.93+.25*ripple;
+        c*=1.-flow*.86*(1.-smoothstep(.05,.22,d));
+        c+=vec3(.92,.62,.32)*pow(max(0.,ripple),4.)*.9;
+        c+=vec3(.95,.76,.44)*smoothstep(.92,1.,r)*.6;
+        c+=vec3(.54,.6,.75)*smoothstep(.90,.99,1.-abs(p.y-.59+ripple*.22+p.x*.2))*smoothstep(.1,.55,-p.x)*.4;
+        gl_FragColor=vec4(c,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const coffee = new THREE.Mesh(new THREE.CircleGeometry(1, 96), material);
+  coffee.rotation.x = -Math.PI / 2;
+  return coffee;
+}
+
+// Three translucent ribbons with independent twisting, taper and dissipation.
+function makeSteam(phase: number) {
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: { clock: { value: 0 }, amount: { value: 0 }, phase: { value: phase } },
+    vertexShader: `
+      varying vec2 v;
+      void main(){
+        v=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader: `
+      varying vec2 v;
+      uniform float clock,amount,phase;
+      void main(){
+        float y=v.y, t=y*8.-clock*1.75+phase;
+        float x=v.x-.5+(.04+y*.14)*sin(t)+.043*sin(2.1*t+phase);
+        float width=.04+.11*y+.021*sin(t*1.3);
+        float fog=exp(-x*x/(width*width));
+        float fade=sin(y*3.14159)*(.58+.4*sin(t*.8));
+        gl_FragColor=vec4(vec3(1.,.93,.86),fog*fade*amount*.21);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.087, 0.15), mat);
+  mesh.renderOrder = 5;
+  return mesh;
 }
 
 export function createIntro(scene: THREE.Scene, cup: THREE.Group, low: boolean) {
-  const cupHome = cup.position.clone();
-  const surfaceOf = (level: number) => 0.03 + (0.037 - 0.03) * ((level - 0.004) / 0.066);
-
-  // ---- Darkness (a full-screen quad drawn last) ----
-  const darkMat = new THREE.ShaderMaterial({
-    uniforms: { uDark: { value: 1 } },
-    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
-    fragmentShader:
-      "uniform float uDark; varying vec2 vUv; void main(){ float v = smoothstep(0.15, 0.85, length(vUv - 0.5) * 1.4); gl_FragColor = vec4(vec3(0.02,0.02,0.035), clamp(uDark * (0.94 + 0.06 * v), 0.0, 1.0)); }",
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-    toneMapped: false,
+  const { kettle, tip } = makeKettle();
+  const coffee = makeCoffee();
+  const steam = [0, 2.1, 4.2].map(makeSteam);
+  const key = new THREE.PointLight("#ffb45f", 0, 0.52, 1.65);
+  const home = cup.position.clone();
+  key.position.copy(home).add(V(-0.095, 0.14, -0.055));
+  const streamMat = new THREE.MeshPhysicalMaterial({
+    color: "#91410f",
+    roughness: 0.115,
+    clearcoat: 0.9,
+    metalness: 0.12,
+    envMapIntensity: 1.95,
   });
-  const dark = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), darkMat);
-  dark.frustumCulled = false;
-  dark.renderOrder = 9999;
-  scene.add(dark);
+  // A mutable tube, sampled at equal intervals of flight time. A free jet
+  // narrows as it accelerates. The last bit of liquid falls off the spout.
+  const rings = 32,
+    sides = 12;
+  const geo = new THREE.CylinderGeometry(1, 1, 1, sides, rings, true);
+  const vertices = geo.attributes.position as THREE.BufferAttribute;
+  vertices.setUsage(THREE.DynamicDrawUsage);
+  const stream = new THREE.Mesh(geo, streamMat);
+  stream.frustumCulled = false;
+  const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), streamMat, low ? 9 : 22);
+  drops.frustumCulled = false;
+  const matrix = new THREE.Matrix4();
+  const transient = new THREE.Group();
+  transient.position.copy(home);
+  transient.add(kettle, stream, drops, key);
+  scene.add(transient, coffee, ...steam);
+  let level = 0.058;
+  const end = V(0, 0, 0);
+  const head = V(0, 0, 0);
+  const out = { pos: V(0, 0, 0), target: V(0, 0, 0), blend: 1, fov: 0, neon: 1, screens: 1, dark: 0 };
+  const uniforms = coffee.material.uniforms;
 
-  // ---- Coffee surface (kept level even when the cup tips) ----
-  const coffee = new THREE.Mesh(
-    new THREE.CircleGeometry(1, 48),
-    new THREE.MeshStandardMaterial({ map: coffeeTex(), roughness: 0.12, metalness: 0, envMapIntensity: 1.4 }),
-  );
-  coffee.rotation.x = -Math.PI / 2;
-  coffee.receiveShadow = true;
-  scene.add(coffee);
-  let level = 0.056; // full cup after the intro
-
-  // ---- Gooseneck kettle ----
-  const kettle = new THREE.Group();
-  const kMat = new THREE.MeshStandardMaterial({ color: "#1d1f24", roughness: 0.38, metalness: 0.55 });
-  const kBody = new THREE.Mesh(
-    new THREE.LatheGeometry(
-      [V(0, 0, 0), V(0.05, 0, 0), V(0.056, 0.012, 0), V(0.058, 0.06, 0), V(0.05, 0.09, 0), V(0.028, 0.1, 0), V(0, 0.1, 0)].map((p) => new THREE.Vector2(p.x, p.y)),
-      48,
-    ),
-    kMat,
-  );
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.008, 16, 12), new THREE.MeshStandardMaterial({ color: "#c08a4a", roughness: 0.4, metalness: 0.6 }));
-  knob.position.y = 0.104;
-  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.0055, 10, 32, Math.PI * 1.1), kMat);
-  handle.position.set(0.058, 0.052, 0);
-  handle.rotation.z = -Math.PI * 0.55;
-  const spoutPath = new THREE.CatmullRomCurve3([V(-0.05, 0.02, 0), V(-0.085, 0.05, 0), V(-0.1, 0.1, 0), V(-0.118, 0.128, 0), V(-0.14, 0.13, 0)]);
-  const spout = new THREE.Mesh(new THREE.TubeGeometry(spoutPath, 40, 0.0042, 10, false), kMat);
-  const tipLocal = V(-0.142, 0.129, 0);
-  kettle.add(kBody, knob, handle, spout);
-  kettle.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true;
-  });
-  kettle.visible = false;
-  scene.add(kettle);
-
-  // ---- Pour stream ----
-  const streamGeo = new THREE.CylinderGeometry(0.0022, 0.0028, 1, 12, 8, true);
-  streamGeo.translate(0, 0.5, 0);
-  const stream = new THREE.Mesh(streamGeo, new THREE.MeshStandardMaterial({ color: "#3a1c0b", roughness: 0.08, metalness: 0, envMapIntensity: 1.6 }));
-  stream.visible = false;
-  scene.add(stream);
-
-  // ---- Steam ----
-  const steamMat = (o: number) => new THREE.SpriteMaterial({ map: glowTex(), color: "#ffffff", transparent: true, opacity: o, depthWrite: false });
-  const nSteam = low ? 8 : 16;
-  const steam = Array.from({ length: nSteam }, (_, i) => {
-    const s = new THREE.Sprite(steamMat(0));
-    s.renderOrder = 20;
-    scene.add(s);
-    return { s, ph: i / nSteam, sway: 0.6 + ((i * 37) % 10) / 10, side: (i % 2 ? 1 : -1) * (0.4 + ((i * 13) % 7) / 10) };
-  });
-
-  const up = V(0, 1, 0);
-  const tmp = new THREE.Vector3();
-  const tmp2 = new THREE.Vector3();
-  const q = new THREE.Quaternion();
-  const eyeBase = cupHome.clone().add(V(-0.09, 0.31, 0.36));
-  const lookBase = cupHome.clone().add(V(0, 0.035, 0));
-  const out: IntroResult = { pos: V(0, 0, 0), target: V(0, 0, 0), blend: 1, fov: 0, neon: 1, screens: 1, dark: 0 };
-  let swirl = 0;
-
-  function placeCoffee() {
-    coffee.visible = level > 0.007;
-    tmp.set(0, level, 0);
-    cup.localToWorld(tmp);
-    coffee.position.copy(tmp);
-    coffee.scale.setScalar(surfaceOf(level) * 0.985);
+  function sync() {
+    coffee.position.copy(cup.position);
+    coffee.position.y += level;
+    coffee.scale.setScalar(0.0319 + 0.052 * level);
   }
 
-  /**
-   * t: seconds into the intro (>= INTRO_LEN when it's over).
-   * scrollPose: where the scroll camera wants to be right now.
-   */
-  function update(t: number, dt: number, time: number, reduced: boolean, scrollPos: THREE.Vector3, scrollTarget: THREE.Vector3): IntroResult {
-    const on = t < INTRO_LEN;
-    // Steam keeps going faintly after the intro; the coffee stays hot.
-    const steamLevel = reduced ? 0 : on ? ss(2.2, 3.6, t) * (1 - 0.55 * ss(7.6, 9.4, t)) : 0.45;
-
-    if (!on) {
-      darkMat.uniforms.uDark.value = 0;
-      dark.visible = false;
-      kettle.visible = false;
-      stream.visible = false;
-      if (cup.userData.introMoved) {
-        cup.position.copy(cupHome);
-        cup.quaternion.identity();
-        cup.userData.introMoved = false;
-      }
-      level = 0.05;
-      cup.updateMatrixWorld();
-      placeCoffee();
-      stepSteam(time, steamLevel);
-      out.blend = 1;
-      out.neon = 1;
-      out.screens = 1;
-      out.fov = 0;
-      out.dark = 0;
-      return out;
-    }
-
-    // Lights
-    const d = keys(t, DARK);
-    darkMat.uniforms.uDark.value = d;
-    dark.visible = d > 0.001;
-    out.dark = d;
-
-    // Coffee level: pour, then a sip.
-    const pour = ss(1.7, 4.3, t);
-    level = 0.004 + (0.058 - 0.004) * (1 - Math.pow(1 - pour, 1.6));
-    level -= 0.008 * ss(5.5, 6.0, t);
-    swirl += dt * (0.4 + 2.2 * (pour > 0 && pour < 1 ? 1 : 0));
-    coffee.rotation.z = swirl;
-
-    // Sip: the cup comes up to you, tips, and goes back down.
-    const eye = eyeBase.clone();
-    eye.addScaledVector(V(0.09, -0.31, -0.36).normalize(), 0.035 * ss(1.4, 4.0, t)); // lean in while pouring
-    eye.x += Math.sin(time * 0.9) * 0.002;
-    eye.y += Math.sin(time * 1.3) * 0.0015;
-    const lift = ss(4.9, 5.5, t) * (1 - ss(5.95, 6.6, t));
-    if (lift > 0) {
-      const toEye = tmp.copy(eye).sub(cupHome);
-      const near = cupHome.clone().addScaledVector(toEye, 0.42).add(V(0, -0.05, 0));
-      cup.position.copy(cupHome).lerp(near, lift);
-      const horiz = tmp2.set(toEye.x, 0, toEye.z).normalize();
-      const axis = new THREE.Vector3().crossVectors(up, horiz).normalize();
-      q.setFromAxisAngle(axis, 0.5 * lift);
-      cup.quaternion.copy(q);
-      cup.userData.introMoved = true;
-    } else if (cup.userData.introMoved) {
-      cup.position.copy(cupHome);
-      cup.quaternion.identity();
-      cup.userData.introMoved = false;
-    }
-    cup.updateMatrixWorld();
-    placeCoffee();
-
-    // Kettle: comes in, tips, pours, leaves.
-    const kIn = ss(0.9, 1.55, t);
-    const kOut = ss(4.25, 4.95, t);
-    const kVis = kIn * (1 - kOut);
-    kettle.visible = kVis > 0.001;
-    if (kettle.visible) {
-      const tilt = 0.62 * ss(1.35, 1.75, t) * (1 - ss(4.1, 4.5, t));
-      kettle.rotation.set(0, 0, tilt);
-      kettle.position.set(0, 0, 0);
-      kettle.updateMatrixWorld();
-      const tip = kettle.localToWorld(tipLocal.clone());
-      const want = cupHome.clone().add(V(0.004, 0.13, -0.002));
-      kettle.position.copy(want.sub(tip));
-      kettle.position.add(V(0.26, 0.2, -0.12).multiplyScalar(1 - kVis));
-      kettle.updateMatrixWorld();
-    }
-
-    // Stream from the spout into the cup.
-    const sOn = ss(1.62, 1.72, t) * (1 - ss(4.05, 4.2, t));
-    stream.visible = sOn > 0.02 && kettle.visible;
+  function pour(t: number) {
+    const enter = ease(0.62, 1.6, t) * (1 - ease(4.29, 5.24, t));
+    const tilt = ease(1.13, 1.72, t) * (1 - ease(4.08, 4.54, t));
+    kettle.visible = enter > 0;
+    kettle.rotation.z = 0.68 * tilt - 0.05;
+    head.set(0.012 + 0.006 * Math.sin(t * 4), 0.151 + 0.012 * Math.sin(t * 2), 0.004 * Math.cos(t * 3));
+    head.x += 0.25 * (1 - enter);
+    head.y += 0.15 * (1 - enter);
+    kettle.position.copy(tip).applyQuaternion(kettle.quaternion).negate().add(head);
+    const flight = Math.sqrt((2 * (head.y - level)) / 9.81);
+    const flow = ease(1.59, 1.8, t) * (1 - ease(4.0, 4.19, t));
+    const wake = ease(1.73, 1.95, t) * (1 - ease(4.2, 5.35, t));
+    const from = Math.min(flight, Math.max(0, t - 4.18));
+    const to = Math.min(flight, Math.max(0, t - 1.59));
+    stream.visible = to > from;
+    drops.visible = wake > 0.08;
+    end.set(head.x - 0.096 * flight, level, head.z);
     if (stream.visible) {
-      const tip = kettle.localToWorld(tipLocal.clone());
-      const end = coffee.position.clone();
-      end.x += 0.006;
-      // the stream thins and falls away at the end
-      const head = tip.clone().lerp(end, ss(4.0, 4.2, t));
-      const dir = head.clone().sub(end);
-      const len = dir.length();
-      stream.position.copy(end);
-      stream.quaternion.setFromUnitVectors(up, dir.normalize());
-      const wob = 1 + Math.sin(time * 40) * 0.12;
-      stream.scale.set(sOn * wob, len, sOn * wob);
+      for (let j = 0; j <= rings; j++) {
+        const u = j / rings;
+        const age = from + (to - from) * u;
+        const radius = ((0.001 + 0.003 * flow) / Math.sqrt(1 + age * 14)) * (1 + 0.075 * Math.sin(age * 138 - t * 41));
+        for (let i = 0; i <= sides; i++) {
+          const a = (tau * i) / sides;
+          vertices.setXYZ(
+            j * (sides + 1) + i,
+            head.x + 0.002 - 0.105 * age + radius * Math.sin(a),
+            head.y + 0.003 * (1 - u) - 4.905 * age * age - 0.0008 * u,
+            head.z + radius * Math.cos(a),
+          );
+        }
+      }
+      vertices.needsUpdate = true;
+      geo.computeVertexNormals();
     }
+    if (drops.visible) {
+      for (let i = 0; i < drops.count; i++) {
+        const u = (t * (4 + (i % 3)) + i * 0.617) % 1;
+        const r = u * (0.009 + 0.003 * (i % 6));
+        const size = (0.0004 + 0.00018 * (i % 5)) * Math.sin(u * Math.PI) * wake;
+        matrix.makeScale(size, size * (1 + Math.abs(u - 0.5)), size);
+        matrix.setPosition(end.x + Math.sin(i * 2.4) * r, level + (0.008 + 0.003 * (i % 3)) * 4 * u * (1 - u) * wake, end.z + Math.cos(i * 2.4) * r);
+        drops.setMatrixAt(i, matrix);
+      }
+      drops.instanceMatrix.needsUpdate = true;
+    }
+    uniforms.flow.value = wake;
+    if (t < 4.31) uniforms.impact.value.set(end.x, -end.z).divideScalar(coffee.scale.x);
+  }
 
-    stepSteam(time, steamLevel);
-
-    // Camera: your view of the cup, then up through the steam to the desk.
-    const r = easeInOut(ss(6.5, INTRO_LEN - 0.15, t));
-    const p1 = cupHome.clone().add(V(0.02, 0.3, 0.14));
-    const a = eye;
-    const b = scrollPos;
-    const u = r;
-    out.pos.copy(a).multiplyScalar((1 - u) * (1 - u)).addScaledVector(p1, 2 * (1 - u) * u).addScaledVector(b, u * u);
-    out.target.copy(lookBase).lerp(scrollTarget, easeInOut(ss(6.7, INTRO_LEN - 0.1, t)));
-    // nod down a touch when the cup comes up
-    out.target.y += 0.02 * lift;
-    out.blend = r;
-    out.fov = -4 * (1 - r);
-    out.neon = keys(t, NEON);
-    out.screens = ss(7.6, 8.5, t);
+  function update(t: number, time: number, reduced: boolean, scrollPos: THREE.Vector3, scrollTarget: THREE.Vector3, aspect: number, baseFov: number) {
+    const on = t < INTRO_LEN;
+    const reveal = ease(5.65, INTRO_LEN, t);
+    const clock = on ? t : time;
+    level = 0.008 + 0.05 * ease(1.72, 4.32, t);
+    sync();
+    coffee.visible = level > 0.0081;
+    uniforms.clock.value = clock;
+    transient.visible = on;
+    if (on) {
+      key.intensity = 0.097 * ease(0, 1, t) * (1 - reveal);
+      pour(t);
+    } else uniforms.flow.value = 0;
+    out.blend = reveal;
+    out.dark = 0.86 * (1 - ease(0, 1, t));
+    out.neon = ease(6.4, 7.55, t);
+    out.screens = ease(6.7, 7.55, t);
+    out.fov = 0;
+    if (on) {
+      const rise = ease(0.05, 2.1, t);
+      const overhead = ease(2.05, 5.8, t);
+      const arc = ease(0.1, 5.9, t);
+      const theta = -0.53 + 0.93 * arc;
+      const radius = 0.158 + 0.122 * rise - 0.18 * overhead;
+      const fit = Math.max(1, (0.91 - 0.24 * rise + 0.13 * overhead) / aspect);
+      const height = 0.047 + 0.142 * rise + 0.048 * overhead;
+      const aim = 0.031 + 0.052 * rise - 0.027 * overhead;
+      // Keep the pour centered on portrait screens. Start at the maker's
+      // mark, crane over the crema, then accelerate out to the room.
+      out.target.copy(home);
+      out.target.y += aim;
+      out.target.x += 0.014 * rise * (1 - overhead) - 0.008 * (1 - rise);
+      out.pos
+        .set(Math.sin(theta) * radius, height - aim, Math.cos(theta) * radius)
+        .multiplyScalar(fit)
+        .add(out.target);
+      const lens = (29 + 6 * rise - 12 * overhead) * Math.min(1.55, fit);
+      out.fov = (lens - baseFov) * (1 - reveal);
+      const move = reveal * (0.5 + 0.5 * reveal);
+      out.pos.lerp(scrollPos, move);
+      out.pos.y += Math.sin(Math.PI * reveal) * 0.175;
+      out.target.lerp(scrollTarget, move);
+    }
+    steam.forEach((s, i) => {
+      s.visible = !reduced && t > 1.84;
+      if (!s.visible) return;
+      s.material.uniforms.clock.value = clock;
+      s.material.uniforms.amount.value = ease(1.84, 3.75, t) * (1 - 0.54 * reveal);
+      s.position.copy(coffee.position);
+      s.position.x += (i - 1) * 0.013;
+      s.position.y += 0.075;
+      s.rotation.y = on ? -0.53 + 0.93 * ease(0.1, 5.9, t) : 0;
+    });
     return out;
   }
 
-  function stepSteam(time: number, amount: number) {
-    const base = coffee.position;
-    for (const p of steam) {
-      const life = 3.4;
-      const u = ((time / life + p.ph) % 1 + 1) % 1;
-      const o = Math.sin(Math.PI * u) * 0.11 * amount;
-      p.s.visible = o > 0.003;
-      if (!p.s.visible) continue;
-      (p.s.material as THREE.SpriteMaterial).opacity = o;
-      const h = u * 0.24;
-      p.s.position.set(
-        base.x + Math.sin(time * p.sway + p.ph * 9) * 0.012 * (0.3 + u) + p.side * 0.01 * u,
-        base.y + 0.01 + h,
-        base.z + Math.cos(time * p.sway * 0.8 + p.ph * 7) * 0.01 * (0.3 + u),
-      );
-      const sc = 0.025 + u * 0.1;
-      p.s.scale.set(sc, sc * 1.4, 1);
-    }
-  }
-
-  placeCoffee();
   return {
     update,
-    /** Show every intro part once so its shaders can be built ahead of time. */
+    sync,
     showAll(v: boolean) {
-      kettle.visible = stream.visible = dark.visible = v;
-      for (const p of steam) p.s.visible = v;
-    },
-    /** Re-seat the coffee after the cup's hover hop moved it. */
-    sync() {
-      cup.updateMatrixWorld();
-      placeCoffee();
+      kettle.visible = stream.visible = drops.visible = transient.visible = v;
+      for (const s of steam) s.visible = v;
     },
   };
 }

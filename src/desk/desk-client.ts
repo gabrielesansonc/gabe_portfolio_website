@@ -1,34 +1,12 @@
 // Scroll-driven camera through the 3D desk.
 // The page scroll is split into "holds" (the camera rests on a scene and its
 // sub-steps advance) and "moves" (the camera travels to the next scene).
-// The 3D world itself lives in /desk3d/world.js (built from /desk3d/world.ts)
-// and is loaded on demand, so the content works even without WebGL.
-import type { DeskData, DeskScene, WorldContent } from "./render";
+// Astro code-splits Three.js and the scene into an on-demand chunk.
+import type { DeskData, DeskScene } from "./render";
+import type { Region, World } from "../../desk3d/world";
+import { INTRO_LEN, INTRO_UI_AT } from "./timing";
 
-type Region = { x: number; y: number; w: number; h: number };
 type State = { i: number; t: number; raw: number; hold: number };
-type Frame = { ia: number; ib: number; t: number; hold: number; time: number; px: number; py: number; reduced: boolean; intro?: number };
-interface World {
-  resize(w: number, h: number, regions: Region[]): void;
-  setStep(id: string, step: number): void;
-  hover(x: number, y: number): string | null;
-  poke(x: number, y: number): string | null;
-  draw(f: Frame): void;
-  dispose(): void;
-}
-type WorldModule = {
-  createWorld(
-    canvas: HTMLCanvasElement,
-    ids: string[],
-    opts: { lowPower: boolean; goatSrc: string; content: WorldContent; onProgress?: (p: number) => void },
-  ): Promise<World>;
-};
-
-const WORLD_URL = "/desk3d/world.js";
-// The opening coffee shot (timings match desk3d/intro.ts).
-const INTRO_LEN = 9.6;
-const INTRO_SKIP_TO = 8.1;
-const INTRO_UI_AT = 8.6;
 const INTRO_KEY = "desk-intro-seen";
 
 const TIPS: Record<string, string> = {
@@ -42,7 +20,8 @@ const TIPS: Record<string, string> = {
   card: "Click to bring this card forward",
   keys: "Keyboard · click to type",
   plant: "ZZ plant · give it a shake",
-  cup: "Coffee cup · refuel",
+  cup: "Replay coffee intro with sound",
+  button: "Click for a light show",
   neon: "Neon sign · click for a light show",
 };
 
@@ -56,7 +35,7 @@ const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 
 function hasWebGL(): boolean {
   try {
     const c = document.createElement("canvas");
-    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+    return !!c.getContext("webgl2");
   } catch {
     return false;
   }
@@ -78,7 +57,13 @@ function init() {
   const dataEl = document.getElementById("desk-data");
   if (!root || !dataEl) return;
   const html = document.documentElement;
-  if (!hasWebGL()) {
+  const read = new URLSearchParams(location.search).has("read");
+  if (read || !hasWebGL()) {
+    if (read) {
+      html.classList.add("can-resume");
+      const back = root.querySelector<HTMLAnchorElement>(".desk-resume");
+      if (back) back.href = "/" + location.hash;
+    }
     html.classList.remove("desk-js");
     return;
   }
@@ -89,9 +74,15 @@ function init() {
   const stage = root.querySelector<HTMLElement>(".desk-stage")!;
   const canvas = root.querySelector<HTMLCanvasElement>(".desk-canvas")!;
   const progress = root.querySelector<HTMLElement>(".desk-progress span");
-  const hudNum = root.querySelector<HTMLElement>(".hud-num");
-  const hudLabel = root.querySelector<HTMLElement>(".hud-label");
-  const hudDots = Array.from(root.querySelectorAll<HTMLElement>("[data-hud]"));
+  const pages = root.querySelector<HTMLElement>(".desk-pages")!;
+  const pageLabel = pages.querySelector("span")!;
+  const changePage = (dir: number) => {
+    const idx = stateAt(uCur).i;
+    const count = scenes[idx].steps;
+    scrollToScene(idx, (lastStep[idx] + dir + count) % count);
+  };
+  pages.querySelector("button:first-child")!.addEventListener("click", () => changePage(-1));
+  pages.querySelector("button:last-child")!.addEventListener("click", () => changePage(1));
   const tip = root.querySelector<HTMLElement>(".desk-tip");
   const loaderBar = root.querySelector<HTMLElement>(".loader-bar span");
   const panels = scenes.map((s) => root.querySelector<HTMLElement>(`.desk-panel[data-scene="${s.id}"]`));
@@ -117,18 +108,31 @@ function init() {
   let wakeUntil = 0;
   let introStart = -1;
   let introOn = false;
-  let skipBtn: HTMLButtonElement | null = null;
+  const player = root.querySelector<HTMLElement>(".desk-player")!;
+  const sound = player.querySelector<HTMLButtonElement>(".desk-sound")!;
+  const skip = player.querySelector<HTMLButtonElement>(".desk-skip")!;
+  const replay = root.querySelector<HTMLButtonElement>(".desk-replay")!;
+  const soundtrack = new Audio();
+  soundtrack.preload = "none";
+  soundtrack.src = "/desk/coffee.mp3";
+  let audible = false;
+  let pausedAt = -1;
   // ?intro plays it again; ?intro=4.2 holds it at that second (for checking a frame).
-  const introHold = Number(new URLSearchParams(location.search).get("intro") || NaN);
-  const introNow = () => (!introOn ? INTRO_LEN : Number.isFinite(introHold) ? introHold : introStart < 0 ? 0 : (performance.now() - introStart) / 1000);
+  let introHold = Number(new URLSearchParams(location.search).get("intro") || NaN);
+  function introNow() {
+    if (!introOn) return INTRO_LEN;
+    if (Number.isFinite(introHold)) return clamp(introHold, 0, INTRO_LEN);
+    const now = pausedAt >= 0 ? pausedAt : performance.now();
+    return introStart < 0 ? 0 : (now - introStart) / 1000;
+  }
 
   const compact = () => vw < 760 || vw / vh < 0.9;
 
   function region(scene: DeskScene): Region {
     const top = compact() ? 56 : 72;
     if (scene.kind === "hero") {
-      const y = vh * (compact() ? 0.3 : 0.2);
-      return { x: 0, y, w: vw, h: vh - y };
+      if (compact()) return { x: 0, y: vh * 0.26, w: vw, h: vh * 0.74 };
+      return { x: vw * 0.29, y: vh * 0.15, w: vw * 0.71, h: vh * 0.85 };
     }
     if (scene.kind === "contact") {
       if (compact()) return { x: 0, y: top, w: vw, h: vh * 0.45 - top };
@@ -161,7 +165,12 @@ function init() {
     total = u;
     track.style.height = `${total * unit + vh}px`;
 
-    if (world) world.resize(vw, vh, scenes.map((s) => region(s)));
+    if (world)
+      world.resize(
+        vw,
+        vh,
+        scenes.map((s) => region(s)),
+      );
     scenes.forEach((s, i) => {
       // In 3D the experience lives on the monitors; its HTML stays for screen readers.
       if (s.kind === "screen") panels[i]?.classList.toggle("is-in-world", !!world);
@@ -177,8 +186,7 @@ function init() {
       if (u >= starts[i]) {
         const into = u - starts[i];
         const hold = scenes[i].hold;
-        if (into <= hold || i === scenes.length - 1)
-          return { i, t: 0, raw: 0, hold: hold > 0 ? clamp(into / hold, 0, 1) : 0 };
+        if (into <= hold || i === scenes.length - 1) return { i, t: 0, raw: 0, hold: hold > 0 ? clamp(into / hold, 0, 1) : 0 };
         const raw = clamp(into - hold, 0, 1);
         return { i, t: reduced.matches ? (raw < 0.5 ? 0 : 1) : ease(raw), raw, hold: 1 };
       }
@@ -192,9 +200,7 @@ function init() {
     world?.setStep(scenes[idx].id, step);
     const p = panels[idx];
     if (!p) return;
-    p.querySelectorAll<HTMLElement>("[data-step]").forEach((el) =>
-      el.classList.toggle("is-active", Number(el.dataset.step) === step),
-    );
+    p.querySelectorAll<HTMLElement>("[data-step]").forEach((el) => el.classList.toggle("is-active", Number(el.dataset.step) === step));
     p.querySelectorAll<HTMLElement>("[data-goto-step]").forEach((el) => {
       const on = Number(el.dataset.gotoStep) === step;
       el.classList.toggle("is-active", on);
@@ -213,21 +219,6 @@ function init() {
     const ia = st.i;
     const ib = Math.min(st.i + 1, scenes.length - 1);
 
-    if (world) {
-      const it = introNow();
-      world.draw({ ia, ib, t: st.t, hold: st.raw === 0 ? st.hold : 1, time, px, py, reduced: reduced.matches, intro: it });
-      if (introOn) {
-        if (it >= INTRO_UI_AT && root!.classList.contains("is-intro")) {
-          root!.classList.remove("is-intro");
-          root!.classList.add("intro-reveal");
-          skipBtn?.classList.remove("is-on");
-        }
-        if (it >= INTRO_LEN) endIntro();
-        // The clock starts once the first frame is on screen, so a slow first frame doesn't eat the start.
-        else if (introStart < 0) introStart = performance.now();
-      }
-    }
-
     scenes.forEach((s, idx) => {
       const p = panels[idx];
       if (!p) return;
@@ -241,11 +232,7 @@ function init() {
       p.toggleAttribute("inert", vis < 0.5);
       p.classList.toggle("is-on", vis > 0.5);
 
-      if (s.kind === "screen" && world) {
-        p.style.opacity = "1";
-        p.style.visibility = "visible";
-        p.toggleAttribute("inert", false);
-      } else if (s.kind === "card" || s.kind === "screen") {
+      if (s.kind === "card" || (s.kind === "screen" && !world)) {
         const off = (1 - vis) * 24;
         p.style.transform = compact() ? `translate3d(0,${off}px,0)` : `translate3d(${off}px,-50%,0)`;
       }
@@ -258,23 +245,39 @@ function init() {
       } else setStep(idx, 0);
     });
 
+    if (world) {
+      const it = introNow();
+      world.draw({ ia, ib, t: st.t, hold: st.raw === 0 ? st.hold : 1, time, px, py, reduced: reduced.matches, intro: it });
+      if (introOn) {
+        if (it >= INTRO_UI_AT && root!.classList.contains("is-intro")) {
+          root!.classList.remove("is-intro");
+          root!.classList.add("intro-reveal");
+          player.hidden = true;
+        }
+        if (it >= INTRO_LEN) endIntro();
+        // The clock starts once the first frame is on screen, so a slow first frame doesn't eat the start.
+        else if (introStart < 0) introStart = performance.now();
+      }
+    }
+
     if (progress) progress.style.transform = `scaleX(${total ? uCur / total : 0})`;
 
     const here = st.raw > 0.5 ? ib : ia;
+    const scene = scenes[here];
+    pages.hidden = !world || st.raw !== 0 || scene.steps < 2 || scene.id === "experience";
+    if (!pages.hidden) {
+      const label = scene.label + "  ·  " + (lastStep[here] + 1) + " / " + scene.steps;
+      if (pageLabel.textContent !== label) pageLabel.textContent = label;
+    }
     if (here !== lastHud) {
       lastHud = here;
-      if (hudNum) hudNum.textContent = String(here + 1).padStart(2, "0");
-      if (hudLabel) hudLabel.textContent = scenes[here].label;
-      hudDots.forEach((d, i) => {
-        d.classList.toggle("is-done", i < here);
-        d.classList.toggle("is-on", i === here);
-      });
       let k = here;
       while (k > 0 && !navIds.has(scenes[k].id)) k--;
       root!.querySelectorAll<HTMLElement>("[data-goto]").forEach((el) => {
         el.classList.toggle("is-active", el.dataset.goto === scenes[k].id);
       });
       root!.dataset.stop = scenes[here].id;
+      root!.querySelector<HTMLAnchorElement>(".desk-utils a")!.href = "?read#" + scenes[here].id;
     }
   }
 
@@ -290,6 +293,12 @@ function init() {
     }
   }
   function loop(now: number) {
+    // Cap stationary ambience at 30 fps. Input, travel and the pour keep the
+    // display's native cadence.
+    if (!introOn && now > wakeUntil && uCur === uTarget && now - lastT < 32) {
+      requestAnimationFrame(loop);
+      return;
+    }
     const dt = Math.min(0.1, Math.max(0, (now - lastT) / 1000));
     lastT = now;
     const k = reduced.matches ? 1 : 1 - Math.exp(-dt * 7);
@@ -315,7 +324,35 @@ function init() {
       return true;
     }
   }
+  function setSound(on: boolean) {
+    audible = on;
+    sound.setAttribute("aria-pressed", String(on));
+    sound.querySelector("span")!.textContent = on ? "Sound on" : "Sound off";
+    if (!on) {
+      soundtrack.pause();
+      return;
+    }
+    soundtrack.currentTime = Math.min(introNow(), INTRO_LEN);
+    soundtrack.play().catch(() => {
+      if (audible && soundtrack.paused) setSound(false);
+    });
+  }
+  sound.addEventListener("click", () => setSound(!audible));
+  skip.addEventListener("click", skipIntro);
+  replay.addEventListener("click", () => {
+    introHold = NaN;
+    if (location.hash) history.replaceState(null, "", location.pathname);
+    window.scrollTo({ top: 0, behavior: "instant" });
+    uTarget = uCur = 0;
+    startIntro();
+    introStart = performance.now();
+    setSound(true);
+    sound.focus({ preventScroll: true });
+    wake();
+  });
+
   function startIntro() {
+    hideTip();
     introOn = true;
     introStart = -1;
     root!.classList.add("is-intro");
@@ -325,25 +362,20 @@ function init() {
     } catch {
       /* private mode: it just plays again next time */
     }
-    skipBtn = document.createElement("button");
-    skipBtn.type = "button";
-    skipBtn.className = "desk-skip";
-    skipBtn.textContent = "Skip intro";
-    skipBtn.addEventListener("click", skipIntro);
-    root!.appendChild(skipBtn);
-    requestAnimationFrame(() => {
-      if (root!.classList.contains("is-intro")) skipBtn?.classList.add("is-on");
-    });
+    player.hidden = false;
+    stage.inert = true;
+    root!.querySelector<HTMLElement>(".desk-nav")!.inert = true;
+    soundtrack.preload = "auto";
     window.addEventListener("keydown", onIntroKey);
     window.addEventListener("wheel", skipIntro, { passive: true });
     window.addEventListener("touchmove", skipIntro, { passive: true });
   }
   function skipIntro() {
     if (!introOn) return;
-    const t = introNow();
-    if (t < INTRO_SKIP_TO) introStart = performance.now() - INTRO_SKIP_TO * 1000;
+    endIntro();
   }
   function onIntroKey(ev: KeyboardEvent) {
+    if (ev.target instanceof HTMLButtonElement && (ev.key === "Enter" || ev.key === " ")) return;
     if (["Escape", "Enter", " ", "ArrowDown", "PageDown", "End"].includes(ev.key)) {
       if (ev.key === " " || ev.key.startsWith("Arrow") || ev.key.startsWith("Page")) ev.preventDefault();
       skipIntro();
@@ -353,8 +385,11 @@ function init() {
     introOn = false;
     root!.classList.remove("is-intro", "intro-reveal");
     document.documentElement.classList.remove("desk-lock");
-    skipBtn?.remove();
-    skipBtn = null;
+    setSound(false);
+    pausedAt = -1;
+    stage.inert = false;
+    root!.querySelector<HTMLElement>(".desk-nav")!.inert = false;
+    player.hidden = true;
     window.removeEventListener("keydown", onIntroKey);
     window.removeEventListener("wheel", skipIntro);
     window.removeEventListener("touchmove", skipIntro);
@@ -364,7 +399,7 @@ function init() {
   function scrollToScene(idx: number, step = 0, smoothScroll = true) {
     const s = scenes[idx];
     const top = track.getBoundingClientRect().top + window.scrollY;
-    const within = s.steps > 1 ? ((step + 0.5) / s.steps) * s.hold : s.hold * 0.4;
+    const within = s.id === "experience" ? ((step + 0.035) / s.steps) * s.hold : s.steps > 1 ? ((step + 0.5) / s.steps) * s.hold : s.hold * 0.4;
     window.scrollTo({
       top: top + (starts[idx] + within) * unit,
       behavior: smoothScroll && !reduced.matches ? "smooth" : "auto",
@@ -392,8 +427,7 @@ function init() {
   });
 
   // Pointing at things on the desk.
-  const onDesk = (el: EventTarget | null) =>
-    el instanceof Element && !el.closest(".desk-panel, .desk-nav, .desk-hud, a, button");
+  const onDesk = (el: EventTarget | null) => el instanceof Element && !el.closest(".desk-panel, .desk-nav, .desk-pages, a, button");
   const stageXY = (ev: PointerEvent | MouseEvent) => {
     const r = stage.getBoundingClientRect();
     return [ev.clientX - r.left, ev.clientY - r.top] as const;
@@ -406,12 +440,15 @@ function init() {
     pxT = clamp((ev.clientX / vw) * 2 - 1, -1, 1);
     pyT = clamp((ev.clientY / vh) * 2 - 1, -1, 1);
     wake(600);
-    if (!world || ev.pointerType !== "mouse" || !onDesk(ev.target)) return hideTip();
+    if (introOn || !world || ev.pointerType !== "mouse" || !onDesk(ev.target)) return hideTip();
     const [x, y] = stageXY(ev);
     const id = world.hover(x, y);
+    if (id === "cup" && reduced.matches) return hideTip();
     if (id && TIPS[id] && tip) {
       tip.textContent = TIPS[id];
-      tip.style.transform = `translate3d(${Math.round(x + 16)}px,${Math.round(y + 18)}px,0)`;
+      const left = Math.min(x + 16, vw - tip.offsetWidth - 12);
+      const top = Math.min(y + 18, vh - tip.offsetHeight - 12);
+      tip.style.transform = `translate3d(${Math.round(left)}px,${Math.round(top)}px,0)`;
       tip.classList.add("is-on");
       stage.style.cursor = "pointer";
     } else hideTip();
@@ -422,11 +459,15 @@ function init() {
     hideTip();
   });
   stage.addEventListener("click", (ev) => {
-    if (!world || !onDesk(ev.target)) return;
+    if (!world || introOn || !onDesk(ev.target)) return;
     const [x, y] = stageXY(ev);
     const id = world.poke(x, y);
     wake(4500);
     if (!id) return;
+    if (id === "cup" && !reduced.matches) {
+      replay.click();
+      return;
+    }
     // Buttons drawn on the cards and the phone open real links.
     if (id.startsWith("open:")) {
       const url = id.slice(5);
@@ -458,9 +499,23 @@ function init() {
     layout();
   };
   window.addEventListener("resize", onResize);
-  reduced.addEventListener("change", () => wake());
+  reduced.addEventListener("change", () => {
+    if (reduced.matches) skipIntro();
+    wake();
+  });
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) wake();
+    if (introOn && document.hidden) {
+      pausedAt = performance.now();
+      soundtrack.pause();
+    }
+    if (!document.hidden) {
+      if (introOn && pausedAt >= 0) {
+        if (introStart >= 0) introStart += performance.now() - pausedAt;
+        pausedAt = -1;
+        if (audible) setSound(true);
+      }
+      wake();
+    }
   });
 
   lastW = stage.clientWidth;
@@ -481,7 +536,7 @@ function init() {
   // Load the 3D world.
   (async () => {
     try {
-      const mod = (await import(/* @vite-ignore */ WORLD_URL)) as WorldModule;
+      const mod = await import("../../desk3d/world");
       const w = await mod.createWorld(canvas, ids, {
         lowPower: low,
         goatSrc: "/desk/goat-toon.webp",
@@ -491,6 +546,13 @@ function init() {
         },
       });
       world = w;
+      canvas.addEventListener(
+        "webglcontextlost",
+        () => {
+          location.replace("?read" + location.hash);
+        },
+        { once: true },
+      );
       lastStep.fill(-1);
       layout();
       if (shouldPlayIntro()) startIntro();
@@ -498,7 +560,7 @@ function init() {
       wake();
     } catch (err) {
       console.error("Desk 3D failed to load", err);
-      root.classList.add("is-3d", "is-flat");
+      location.replace("?read" + location.hash);
     }
   })();
 }

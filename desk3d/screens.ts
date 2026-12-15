@@ -1,5 +1,4 @@
-// Everything the desk draws on its own screens, phone, diplomas and the
-// section titles that fly past the camera. All canvas-drawn.
+// Canvas textures for the monitors, phone, profile, project cards and diplomas.
 import * as THREE from "three";
 
 export const FONT_UI = `"Be Vietnam Pro", system-ui, sans-serif`;
@@ -255,7 +254,7 @@ function bg(g: CanvasRenderingContext2D, w: number, h: number) {
 /** The list of jobs, the active one lit up. */
 export function paintXpList(g: CanvasRenderingContext2D, w: number, h: number, jobs: Job[], active: number, accent: string) {
   bg(g, w, h);
-  const s = w / 24;
+  const s = Math.min(w / 24, h / (6 + jobs.length * 6.2));
   chrome(g, w, "~/experience", s);
   g.textBaseline = "alphabetic";
   g.fillStyle = "#7f8db0";
@@ -291,64 +290,10 @@ export function paintXpList(g: CanvasRenderingContext2D, w: number, h: number, j
     g.fillStyle = on ? "#d7e0f5" : "#6f7d9e";
     g.font = `500 ${s * 0.95}px ${FONT_UI}`;
     g.fillText(j.position, s * 3.8, y + s * 3.5);
-    g.fillStyle = on ? accent : "#56637f";
+    g.fillStyle = on ? "#88baff" : "#94a8c3";
     g.font = `600 ${s * 0.8}px ${FONT_MONO}`;
     g.fillText(j.dates, s * 3.8, y + s * 4.7);
   });
-}
-
-/** One job in full, sized to fit. */
-export function paintXpDetail(g: CanvasRenderingContext2D, w: number, h: number, jobs: Job[], active: number, accent: string, tall: boolean) {
-  bg(g, w, h);
-  const j = jobs[Math.max(0, Math.min(jobs.length - 1, active))];
-  const s = tall ? w / 22 : h / 22;
-  chrome(g, w, `${j.company.toLowerCase().replace(/\s+/g, "_")}.md`, s);
-  g.textBaseline = "alphabetic";
-  const x = s * 1.4;
-  const maxW = w - s * 2.8;
-  g.fillStyle = accent;
-  g.font = `700 ${s * 0.85}px ${FONT_MONO}`;
-  g.fillText(`${String(active + 1).padStart(2, "0")} / ${String(jobs.length).padStart(2, "0")}   ${j.dates.toUpperCase()}`, x, s * 4.2);
-  g.fillStyle = "#ffffff";
-  g.font = `800 ${s * 2.4}px ${FONT_DISPLAY}`;
-  g.fillText(j.company, x, s * 7);
-  g.fillStyle = "#c9d4f0";
-  g.font = `500 ${s * 1.15}px ${FONT_UI}`;
-  g.fillText(j.position, x, s * 8.7);
-  // bullets, shrinking until they fit
-  let size = s * 0.98;
-  const top = s * 10.4;
-  const bottom = h - s * (tall ? 2.6 : 1.2);
-  for (let tries = 0; tries < 12; tries++) {
-    g.font = `400 ${size}px ${FONT_UI}`;
-    let total = 0;
-    for (const p of j.points) total += wrap(g, p, maxW - size * 1.4).length * size * 1.38 + size * 0.7;
-    if (top + total <= bottom) break;
-    size *= 0.92;
-  }
-  let y = top;
-  for (const p of j.points) {
-    const lines = wrap(g, p, maxW - size * 1.4);
-    g.fillStyle = accent;
-    g.beginPath();
-    g.arc(x + size * 0.35, y + size * 0.62, size * 0.2, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = "#dfe6f7";
-    for (const l of lines) {
-      y += size * 1.38;
-      g.fillText(l, x + size * 1.2, y - size * 0.3);
-    }
-    y += size * 0.7;
-  }
-  if (tall) {
-    // job dots at the bottom
-    jobs.forEach((_, i) => {
-      g.fillStyle = i === active ? accent : "#33405f";
-      g.beginPath();
-      g.arc(w / 2 + (i - (jobs.length - 1) / 2) * s * 1.4, h - s * 1.3, s * 0.32, 0, Math.PI * 2);
-      g.fill();
-    });
-  }
 }
 
 // ---------- Phone ----------
@@ -403,6 +348,10 @@ function cover(g: CanvasRenderingContext2D, img: HTMLImageElement | null, x: num
 
 export function paintPhone(g: CanvasRenderingContext2D, w: number, h: number, items: PhoneItem[], imgs: (HTMLImageElement | null)[], active: number, accent: string): Buttons {
   const it = items[active];
+  g.clearRect(0,0,w,h);
+  g.save();
+  rr(g,0,0,w,h,w*.135);
+  g.clip();
   const s = w / 20;
   const gr = g.createLinearGradient(0, 0, 0, h);
   gr.addColorStop(0, "#16264a");
@@ -436,12 +385,12 @@ export function paintPhone(g: CanvasRenderingContext2D, w: number, h: number, it
     y += s * 2;
   }
   const cy = y + s * 0.2;
-  const ch = h * 0.38;
+  const ch = h * 0.335;
   cover(g, imgs[active], s * 1.4, cy, w - s * 2.8, ch, s * 1.2);
   y = cy + ch + s * 2;
   g.fillStyle = "#c9d4f0";
   g.font = `400 ${s * 1}px ${FONT_UI}`;
-  for (const l of wrap(g, it.summary, w - s * 2.8).slice(0, 4)) {
+  for (const l of wrap(g, it.summary, w - s * 2.8)) {
     g.fillText(l, s * 1.4, y);
     y += s * 1.45;
   }
@@ -450,6 +399,12 @@ export function paintPhone(g: CanvasRenderingContext2D, w: number, h: number, it
   g.fillStyle = "rgba(255,255,255,0.6)";
   rr(g, w / 2 - s * 3, h - s * 1.3, s * 6, s * 0.3, s * 0.15);
   g.fill();
+  const glass = g.createLinearGradient(0,0,w,h*.45);
+  glass.addColorStop(0,"rgba(199,222,255,.12)");
+  glass.addColorStop(.8,"rgba(199,222,255,0)");
+  g.fillStyle = glass;
+  g.fillRect(0,0,w,h);
+  g.restore();
   return b;
 }
 
@@ -460,8 +415,8 @@ export function paintProjectCard(g: CanvasRenderingContext2D, w: number, h: numb
   const r = w * 0.06;
   // glass body
   const gr = g.createLinearGradient(0, 0, w, h);
-  gr.addColorStop(0, "rgba(28,48,92,0.97)");
-  gr.addColorStop(1, "rgba(10,25,47,0.97)");
+  gr.addColorStop(0, "#253e69");
+  gr.addColorStop(1, "#09172d");
   g.fillStyle = gr;
   rr(g, 6, 6, w - 12, h - 12, r);
   g.fill();
@@ -484,7 +439,7 @@ export function paintProjectCard(g: CanvasRenderingContext2D, w: number, h: numb
   g.fillText(`${String(idx + 1).padStart(2, "0")} / ${String(n).padStart(2, "0")}`, w - pad, pad + w * 0.05);
   g.textAlign = "left";
   const iy = pad + w * 0.09;
-  const ih = h * 0.38;
+  const ih = h * 0.35;
   cover(g, img, pad, iy, w - pad * 2, ih, r * 0.6);
   let y = iy + ih + w * 0.1;
   g.fillStyle = "#ffffff";
@@ -502,8 +457,8 @@ export function paintProjectCard(g: CanvasRenderingContext2D, w: number, h: numb
   }
   y += w * 0.02;
   g.fillStyle = "#c9d4f0";
-  g.font = `400 ${w * 0.038}px ${FONT_UI}`;
-  for (const l of wrap(g, it.summary, w - pad * 2).slice(0, 3)) {
+  g.font = `400 ${w * 0.043}px ${FONT_UI}`;
+  for (const l of wrap(g, it.summary, w - pad * 2)) {
     g.fillText(l, pad, y);
     y += w * 0.054;
   }
@@ -548,7 +503,7 @@ export function paintXpDoc(jobs: Job[], w: number, viewH: number, tall: boolean,
         g.beginPath();
         g.arc(x - sz * 0.75, y - sz * 0.3, sz * 0.3, 0, Math.PI * 2);
         g.fill();
-        g.fillStyle = accent;
+        g.fillStyle = "#80baff";
         g.font = `700 ${sz * 0.85}px ${FONT_MONO}`;
         g.fillText(`${String(i + 1).padStart(2, "0")} / ${String(jobs.length).padStart(2, "0")}   ${j.dates.toUpperCase()}`, x, y);
       }
@@ -623,42 +578,30 @@ export function paintXpDoc(jobs: Job[], w: number, viewH: number, tall: boolean,
 export function paintAboutCard(g: CanvasRenderingContext2D, w: number, h: number, a: About, accent: string) {
   g.clearRect(0, 0, w, h);
   const pad = w * 0.06;
-  const r = w * 0.05;
-  const gr = g.createLinearGradient(0, 0, w, h);
-  gr.addColorStop(0, "rgba(28,48,92,0.97)");
-  gr.addColorStop(1, "rgba(10,25,47,0.97)");
+  const gr = g.createLinearGradient(0,0,w,h);
+  gr.addColorStop(0, "#fff9ea");
+  gr.addColorStop(1, "#eddfc6");
   g.fillStyle = gr;
-  rr(g, 6, 6, w - 12, h - 12, r);
-  g.fill();
-  g.strokeStyle = accent;
-  g.lineWidth = 8;
-  rr(g, 6, 6, w - 12, h - 12, r);
-  g.stroke();
-  g.strokeStyle = "rgba(255,255,255,0.18)";
-  g.lineWidth = 2;
-  rr(g, 20, 20, w - 40, h - 40, r * 0.8);
-  g.stroke();
+  g.fillRect(0,0,w,h);
+  g.strokeStyle = "#b89558";
+  g.lineWidth = 3;
+  g.strokeRect(25,25,w-50,h-50);
   g.textBaseline = "alphabetic";
-  g.fillStyle = accent;
-  g.font = `700 ${w * 0.03}px ${FONT_MONO}`;
-  g.fillText("ABOUT ME", pad, pad + w * 0.04);
-  let y = pad + w * 0.13;
-  g.fillStyle = "#ffffff";
-  g.font = `800 ${w * 0.075}px ${FONT_DISPLAY}`;
-  g.fillText(a.name, pad, y);
-  // role chip
-  y += w * 0.03;
-  g.font = `700 ${w * 0.03}px ${FONT_UI}`;
-  const rw = g.measureText(a.role).width + w * 0.05;
-  g.fillStyle = "#FFE600";
-  rr(g, pad, y, rw, w * 0.052, w * 0.026);
-  g.fill();
-  g.fillStyle = "#0A192F";
-  g.fillText(a.role, pad + w * 0.025, y + w * 0.037);
-  y += w * 0.052 + w * 0.065;
+  g.fillStyle = "#234780";
+  g.font = `700 ${w * .032}px ${FONT_MONO}`;
+  g.fillText("ABOUT ME",pad,pad+w*.044);
+  g.textAlign = "right";
+  g.fillText(a.role.toUpperCase(), w-pad,pad+w*.044);
+  g.textAlign = "left";
+  g.fillStyle = "#102949";
+  g.font = `800 ${w*.079}px ${FONT_DISPLAY}`;
+  g.fillText(a.name, pad, pad+w*.154);
+  g.fillStyle = "#c88c32";
+  g.fillRect(pad,pad+w*.183,w*.112,7);
+  let y = pad + w*.25;
   // the paragraph, shrinking until everything fits
   const lineGap = 1.42;
-  let fs = w * 0.034;
+  let fs = w * 0.038;
   const maxW = w - pad * 2;
   const fits = (size: number) => {
     g.font = `400 ${size}px ${FONT_UI}`;
@@ -668,7 +611,7 @@ export function paintAboutCard(g: CanvasRenderingContext2D, w: number, h: number
     return y + hh <= h - pad;
   };
   while (!fits(fs) && fs > w * 0.02) fs *= 0.95;
-  g.fillStyle = "#e3e9f8";
+  g.fillStyle = "#142b47";
   g.font = `400 ${fs}px ${FONT_UI}`;
   for (const l of wrap(g, a.text, maxW)) {
     g.fillText(l, pad, y);
@@ -688,7 +631,7 @@ export function paintAboutCard(g: CanvasRenderingContext2D, w: number, h: number
     g.beginPath();
     g.arc(pad + ls * 0.35, y - ls * 0.35, ls * 0.22, 0, Math.PI * 2);
     g.fill();
-    g.fillStyle = "#aebbd9";
+    g.fillStyle = "#314a68";
     g.font = `500 ${ls}px ${FONT_UI}`;
     for (const l of wrap(g, line, maxW - fs * 1.4)) {
       g.fillText(l, pad + fs * 1.2, y);
@@ -880,58 +823,4 @@ export function diplomaTex(d: Degree, logo?: HTMLImageElement | null) {
   g.fillText(d.dates, cols[0], 1365);
   g.fillText(d.location || d.years, cols[1], 1365);
   return texFrom(c);
-}
-
-// ---------- Section titles ----------
-export function titleTex(text: string, num: string, accent: string) {
-  const w = 3072;
-  const h = 768;
-  const { c, g } = makeCanvas(w, h);
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  const t = text.toUpperCase();
-  let size = 300;
-  g.font = `800 ${size}px ${FONT_DISPLAY}`;
-  while (g.measureText(t).width > w * 0.86) {
-    size -= 10;
-    g.font = `800 ${size}px ${FONT_DISPLAY}`;
-  }
-  const tw = g.measureText(t).width;
-  // number tag in a small accent pill
-  g.font = `800 84px ${FONT_MONO}`;
-  const nw = g.measureText(num).width + 70;
-  g.fillStyle = accent;
-  rr(g, w / 2 - nw / 2, h * 0.1, nw, 120, 60);
-  g.fill();
-  g.fillStyle = "#0A192F";
-  g.fillText(num, w / 2, h * 0.1 + 64);
-  // soft drop shadow, then a cream face
-  g.font = `800 ${size}px ${FONT_DISPLAY}`;
-  g.shadowColor = "rgba(10,25,47,0.6)";
-  g.shadowBlur = 36;
-  g.shadowOffsetY = 18;
-  g.fillStyle = "#FFF4E0";
-  g.fillText(t, w / 2, h * 0.58);
-  g.shadowColor = "transparent";
-  g.shadowBlur = 0;
-  g.shadowOffsetY = 0;
-  g.fillText(t, w / 2, h * 0.58);
-  // accent bar under the words
-  g.fillStyle = accent;
-  rr(g, w / 2 - Math.min(tw, w * 0.5) * 0.18, h * 0.58 + size * 0.5, Math.min(tw, w * 0.5) * 0.36, 22, 11);
-  g.fill();
-  const tex = texFrom(c);
-  // A soft dark plate that sits behind the title once it docks in the corner,
-  // so it reads on a light wall or a busy screen.
-  const pw = Math.min(w, Math.max(tw, nw) + 220);
-  const { c: pc, g: pg } = makeCanvas(1024, 256);
-  const grad = pg.createLinearGradient(0, 0, 1024, 0);
-  grad.addColorStop(0, "rgba(10,25,47,0.78)");
-  grad.addColorStop(0.75, "rgba(10,25,47,0.6)");
-  grad.addColorStop(1, "rgba(10,25,47,0.0)");
-  pg.fillStyle = grad;
-  rr(pg, 0, 0, 1024, 256, 64);
-  pg.fill();
-  const plate = texFrom(pc);
-  return { tex, aspect: w / h, frac: pw / w, plate };
 }

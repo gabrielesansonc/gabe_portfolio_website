@@ -150,45 +150,6 @@ export const ballTex = () =>
     }
   });
 
-export const cupTex = () =>
-  canvasTex(1024, 256, (g, w, h) => {
-    g.fillStyle = "#f3f1ec";
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = "#1f3f9a";
-    for (let i = 0; i < 1600; i++) {
-      const y = rnd() * h * 0.45;
-      g.globalAlpha = 0.4 + rnd() * 0.6;
-      g.beginPath();
-      g.arc(rnd() * w, y, 1 + rnd() * 3, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.globalAlpha = 1;
-    g.strokeStyle = "#1f3f9a";
-    g.lineWidth = 7;
-    for (let x = 0; x < w; x += 64) {
-      g.beginPath();
-      g.arc(x + 32, h * 0.72, 22, Math.PI, Math.PI * 2.6);
-      g.stroke();
-      g.beginPath();
-      g.arc(x, h * 0.72, 12, 0, Math.PI * 1.6);
-      g.stroke();
-    }
-    g.fillStyle = "#1f3f9a";
-    g.fillRect(0, h * 0.5, w, 8);
-    g.fillRect(0, h - 18, w, 18);
-  });
-
-export const label = (text: string[], color: string, bg: string, w = 512, h = 128, size = 64) =>
-  canvasTex(w, h, (g) => {
-    g.fillStyle = bg;
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = color;
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.font = `800 ${size}px "Gabarito Variable", "Be Vietnam Pro", sans-serif`;
-    text.forEach((line, i) => g.fillText(line, w / 2, (h / (text.length + 1)) * (i + 1) + 2));
-  });
-
 export const neonTex = (text: string) =>
   canvasTex(2048, 1024, (g, w, h) => {
     g.clearRect(0, 0, w, h);

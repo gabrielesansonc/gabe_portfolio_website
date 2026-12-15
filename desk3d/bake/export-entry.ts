@@ -3,4 +3,3 @@
 import * as THREE from "three";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 (globalThis as Record<string, unknown>).__bakeKit = { THREE, GLTFExporter };
-export * from "../world";
