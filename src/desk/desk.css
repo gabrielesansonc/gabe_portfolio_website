@@ -122,23 +122,7 @@ body {
   height: 100svh;
   overflow: hidden;
   overflow: clip;
-  background: #120d09;
-}
-.desk-js .desk-layer {
-  position: absolute;
-  left: 0;
-  top: 0;
-  transform-origin: 0 0;
-  will-change: transform, opacity;
-}
-.desk-js .desk-layer img {
-  max-width: none;
-  width: auto;
-  height: auto;
-}
-.desk-js .desk-layer:not([data-img="wide"]) {
-  opacity: 0;
-  visibility: hidden;
+  background: radial-gradient(120% 90% at 50% 35%, #1a2440 0%, #0b1020 60%, #060912 100%);
 }
 .desk-shade {
   display: none;
@@ -148,7 +132,161 @@ body {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(5, 10, 20, 0.45) 100%);
+  background: radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(5, 10, 20, 0.55) 100%);
+}
+
+/* ---------- 3D canvas, loader, HUD ---------- */
+.desk-canvas,
+.desk-loader,
+.desk-hud,
+.desk-tip {
+  display: none;
+}
+.desk-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.desk-js .desk-canvas {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+.desk-js .desk.is-3d .desk-canvas {
+  opacity: 1;
+}
+.desk-js .desk-loader {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 14px;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  transition: opacity 0.6s ease, visibility 0.6s;
+}
+.desk-js .desk.is-3d .desk-loader {
+  opacity: 0;
+  visibility: hidden;
+}
+.loader-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 13px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.7);
+}
+.loader-bar {
+  width: 180px;
+  height: 3px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.loader-bar span {
+  display: block;
+  height: 100%;
+  background: #2b6af5;
+  transform-origin: 0 50%;
+  transform: scaleX(0.05);
+  transition: transform 0.4s ease;
+}
+.desk-js .desk-hud {
+  display: block;
+  position: absolute;
+  left: clamp(16px, 3vw, 40px);
+  bottom: 20px;
+  z-index: 6;
+  pointer-events: none;
+  color: #fff;
+  font-family: var(--font-display);
+}
+.hud-stop {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+}
+.hud-num {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.hud-of {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.5);
+}
+.hud-label {
+  margin-left: 8px;
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.8);
+}
+.hud-track {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.hud-track li {
+  width: 18px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.2);
+  transition: background 0.3s ease, width 0.3s ease;
+}
+.hud-track li.is-done {
+  background: rgba(255, 255, 255, 0.6);
+}
+.hud-track li.is-on {
+  width: 34px;
+  background: #ffe600;
+  box-shadow: 0 0 10px rgba(255, 230, 0, 0.6);
+}
+.hud-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  font-family: var(--font-sans, inherit);
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+  transition: opacity 0.4s ease;
+}
+.desk-js .desk[data-stop]:not([data-stop="top"]) .hud-hint {
+  opacity: 0;
+}
+.desk-js .desk-tip {
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 7;
+  pointer-events: none;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(10, 25, 47, 0.92);
+  border: 1px solid rgba(255, 230, 0, 0.5);
+  color: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.desk-js .desk-tip.is-on {
+  opacity: 1;
 }
 
 /* ---------- Shared type ---------- */
@@ -239,17 +377,6 @@ body {
   margin: 0 auto;
   padding: 32px 20px;
 }
-.desk-layer:not([data-img="wide"]) {
-  display: none;
-}
-.desk-layer img {
-  width: 100%;
-  height: auto;
-}
-.desk-js .desk-layer {
-  display: block;
-}
-
 .desk-js .desk-panel {
   position: absolute;
   margin: 0;
@@ -283,26 +410,25 @@ body {
   top: clamp(68px, 9vh, 96px);
   left: clamp(18px, 4vw, 64px);
   padding: 0;
-  color: var(--navy);
+  color: #fff;
+  text-shadow: 0 4px 30px rgba(0, 0, 0, 0.55);
 }
 .desk-js .desk-cue {
-  position: fixed;
-  left: 50%;
-  bottom: 22px;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  padding: 10px 18px;
+  display: inline-block;
+  margin: 18px 0 0;
+  padding: 7px 14px;
   border-radius: 999px;
-  background: rgba(10, 25, 47, 0.82);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--line);
-  color: #fff;
-  font-size: 13px;
-  white-space: nowrap;
+  background: #ffe600;
+  color: #1a1a00;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-shadow: none;
+  animation: desk-blink 1.6s ease-in-out infinite;
+}
+@keyframes desk-blink {
+  50% { opacity: 0.45; }
 }
 .desk-mouse {
   width: 14px;
@@ -583,10 +709,10 @@ html:not(.desk-js) .desk-goat {
 
 /* Contact */
 .desk-js .desk-contact {
-  left: 50%;
+  right: clamp(16px, 4vw, 64px);
   top: 50%;
-  transform: translate(-50%, -50%);
-  width: min(520px, calc(100% - 32px));
+  transform: translateY(-50%);
+  width: min(480px, 40%);
   padding: 32px;
   border-radius: 24px;
   text-align: center;
@@ -652,6 +778,29 @@ html:not(.desk-js) .desk-goat {
   .desk-js .desk-hero {
     top: 64px;
   }
+  .desk-js .desk-contact {
+    left: 10px;
+    right: 10px;
+    top: auto;
+    bottom: 10px;
+    width: auto;
+    padding: 22px 18px;
+    transform: none;
+  }
+  .desk-js .desk-hud {
+    bottom: auto;
+    top: 60px;
+    right: 16px;
+    left: auto;
+    text-align: right;
+  }
+  .hud-num {
+    font-size: 22px;
+  }
+  .hud-label,
+  .hud-hint {
+    display: none;
+  }
   .desk-text {
     font-size: 14px;
   }
@@ -661,7 +810,8 @@ html:not(.desk-js) .desk-goat {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .desk-mouse::after {
+  .desk-mouse::after,
+  .desk-js .desk-cue {
     animation: none;
   }
 }

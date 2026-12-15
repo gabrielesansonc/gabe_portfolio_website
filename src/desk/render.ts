@@ -3,21 +3,11 @@
 // function can render a static preview outside Astro.
 import type { ProjectProps, SiteConfig, SiteContent } from "../types";
 
-export type ImgId = "wide" | "corner" | "trophy" | "ball";
-export type Rect = [x: number, y: number, w: number, h: number];
-export type Quad = [number, number][];
 export type SceneKind = "hero" | "card" | "screen" | "contact";
 
 export interface DeskScene {
   id: string;
   label: string;
-  img: ImgId;
-  /** Area to frame, in the coordinates of `img`. */
-  rect: Rect;
-  /** Where the object sits in the wide photo (for scenes shot on a close-up). */
-  anchor?: Rect;
-  /** Monitor screen corners in the wide photo (TL, TR, BR, BL). */
-  quad?: Quad;
   kind: SceneKind;
   steps: number;
   /** Extra scroll (in viewport units) the camera rests on this scene. */
@@ -25,30 +15,8 @@ export interface DeskScene {
 }
 
 export interface DeskData {
-  images: Record<ImgId, { src: string; w: number; h: number }>;
   scenes: DeskScene[];
 }
-
-export const DESK_IMAGES: DeskData["images"] = {
-  wide: { src: "/desk/desk-wide.webp", w: 2016, h: 1512 },
-  corner: { src: "/desk/desk-corner.webp", w: 2016, h: 1512 },
-  trophy: { src: "/desk/desk-trophy.webp", w: 1800, h: 1350 },
-  ball: { src: "/desk/desk-ball.webp", w: 1300, h: 1733 },
-};
-
-// Screen corners measured on the wide photo of the desk.
-const PORTRAIT_QUAD: Quad = [
-  [522, 412],
-  [840, 406],
-  [865, 917],
-  [581, 975],
-];
-const CURVED_QUAD: Quad = [
-  [877, 565],
-  [1474, 560],
-  [1469, 882],
-  [882, 885],
-];
 
 // Screenshots used on the desk (optimized copies in /public/desk).
 const SHOTS: Record<string, string> = {
@@ -129,62 +97,29 @@ const cardScene = (
 export function buildScenes(content: SiteContent): DeskScene[] {
   const groups = groupProjects(content.projects);
   const scenes: DeskScene[] = [
-    { id: "top", label: "Desk", img: "wide", rect: [0, 0, 2016, 1330], kind: "hero", steps: 1, hold: 0.35 },
-    {
-      id: "about",
-      label: "About",
-      img: "corner",
-      rect: [0, 120, 1000, 860],
-      anchor: [1470, 790, 190, 230],
-      kind: "card",
-      steps: 1,
-      hold: 0.8,
-    },
+    { id: "top", label: "The desk", kind: "hero", steps: 1, hold: 0.35 },
+    { id: "about", label: "About me", kind: "card", steps: 1, hold: 0.8 },
     {
       id: "experience",
       label: "Experience",
-      img: "wide",
-      rect: [500, 360, 385, 640],
-      quad: PORTRAIT_QUAD,
       kind: "screen",
       steps: Math.max(1, content.experience.length),
       hold: 0.5 + 0.55 * content.experience.length,
     },
   ];
   if (groups.trophy.length)
-    scenes.push({
-      id: "projects",
-      label: "Projects",
-      img: "trophy",
-      rect: [880, 360, 640, 520],
-      anchor: [655, 905, 150, 140],
-      kind: "card",
-      steps: groups.trophy.length,
-      hold: 0.3 + 0.55 * groups.trophy.length,
-    });
+    scenes.push({ id: "projects", label: "World Cup model", kind: "card", steps: groups.trophy.length, hold: 0.3 + 0.55 * groups.trophy.length });
   if (groups.ball.length)
     scenes.push({
       id: groups.trophy.length ? "football" : "projects",
-      label: "Football",
-      img: "ball",
-      rect: [330, 640, 820, 780],
-      anchor: [1250, 1260, 420, 252],
+      label: "Football projects",
       kind: "card",
       steps: groups.ball.length,
       hold: 0.3 + 0.55 * groups.ball.length,
     });
   if (groups.monitor.length)
-    scenes.push({
-      id: "on-screen",
-      label: "On screen",
-      img: "wide",
-      rect: [860, 520, 635, 390],
-      quad: CURVED_QUAD,
-      kind: "screen",
-      steps: groups.monitor.length,
-      hold: 0.3 + 0.55 * groups.monitor.length,
-    });
-  scenes.push({ id: "contact", label: "Contact", img: "wide", rect: [0, 0, 2016, 1512], kind: "contact", steps: 1, hold: 0.6 });
+    scenes.push({ id: "on-screen", label: "On my monitor", kind: "screen", steps: groups.monitor.length, hold: 0.3 + 0.55 * groups.monitor.length });
+  scenes.push({ id: "contact", label: "Contact", kind: "contact", steps: 1, hold: 0.6 });
   return scenes;
 }
 
@@ -199,21 +134,21 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
   const { hero, about, experience } = content;
   const groups = groupProjects(content.projects);
   const scenes = buildScenes(content);
-  const data: DeskData = { images: DESK_IMAGES, scenes };
+  const data: DeskData = { scenes };
   const has = (id: string) => scenes.some((s) => s.id === id);
 
-  const layers = (Object.keys(DESK_IMAGES) as ImgId[])
-    .map((id) => {
-      const im = DESK_IMAGES[id];
-      const alt: Record<ImgId, string> = {
-        wide: "Gabriel's desk: a portrait monitor and a curved monitor, a yellow keyboard, a ZZ plant and a framed photo",
-        corner: "Corner of the desk with a framed photo of Gabriel holding a goat, next to a blue patterned cup",
-        trophy: "A small 3D-printed trophy at the base of the portrait monitor",
-        ball: "A football on the floor under the desk",
-      };
-      return `<div class="desk-layer" data-img="${id}"><img src="${im.src}" width="${im.w}" height="${im.h}" alt="${esc(alt[id])}" decoding="async"${id === "wide" ? ' fetchpriority="high"' : ""} /></div>`;
-    })
-    .join("");
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const hud = `
+<div class="desk-hud" aria-hidden="true">
+  <div class="hud-stop"><span class="hud-num">01</span><span class="hud-of">/${pad(scenes.length)}</span><span class="hud-label">${esc(scenes[0].label)}</span></div>
+  <ol class="hud-track">${scenes.map((s, i) => `<li data-hud="${i}" title="${esc(s.label)}"></li>`).join("")}</ol>
+  <p class="hud-hint"><span class="desk-mouse"></span>Scroll to move. Click things on the desk.</p>
+</div>
+<div class="desk-tip" aria-hidden="true"></div>
+<div class="desk-loader" aria-hidden="true">
+  <p class="loader-title">Setting up the desk</p>
+  <div class="loader-bar"><span></span></div>
+</div>`;
 
   const navTargets = [
     ["about", "About"],
@@ -238,7 +173,7 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
 <section class="desk-panel desk-hero" id="top" data-scene="top">
   <h1>${esc(hero.name)}</h1>
   <p class="desk-role">${esc(hero.specialty)}</p>
-  <p class="desk-cue"><span class="desk-mouse" aria-hidden="true"></span>Scroll to look around my desk</p>
+  <p class="desk-cue">Scroll to start</p>
 </section>`;
 
   const summaryLines = hero.summary
@@ -283,7 +218,7 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
 </section>`;
 
   const trophyPanel = groups.trophy.length
-    ? cardScene("projects", "The cup on my desk", "A cup for a World Cup model", "yellow", groups.trophy)
+    ? cardScene("projects", "The trophy on my desk", "A trophy for a World Cup model", "yellow", groups.trophy)
     : "";
   const ballPanel = groups.ball.length
     ? cardScene(
@@ -345,8 +280,10 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
   ${nav}
   <div class="desk-track">
     <div class="desk-stage">
-      ${layers}
+      <canvas class="desk-canvas" aria-hidden="true"></canvas>
+      <p class="desk-sr">A 3D model of Gabriel's desk: a portrait monitor and a curved monitor, a yellow keyboard, a ZZ plant, a framed photo of Gabriel with a goat, a small trophy and a football under the desk.</p>
       <div class="desk-shade" aria-hidden="true"></div>
+      ${hud}
       ${heroPanel}
       ${aboutPanel}
       ${xpPanel}
