@@ -10,6 +10,7 @@ import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
 import { VignetteShader } from "three/examples/jsm/shaders/VignetteShader.js";
+import { createIntro, INTRO_LEN } from "./intro";
 import { ballTex, cupTex, floorTex, glowTex, neonTex, plaster, rnd, woodTop } from "./textures";
 import { codeColumn, diplomaTex, makeCanvas, paintAboutCard, paintDocHeader, paintEditor, paintPhone, paintProjectCard, paintXpDoc, paintXpList, texFrom } from "./screens";
 import { aboutView, cardView, codeView, createTextLayer, diplomaView, fitAbout, fitDiploma, fitTitle, phoneView, setPhonePage, titleView, xpDoc, xpList } from "./dom";
@@ -44,6 +45,8 @@ export interface Frame {
   px: number;
   py: number;
   reduced: boolean;
+  /** Seconds into the opening coffee shot; missing or >= INTRO_LEN when it's over. */
+  intro?: number;
 }
 type Shot = {
   focus: THREE.Vector3;
@@ -199,7 +202,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: "high-performance" });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 0.92;
+  const baseExposure = 0.92;
+  renderer.toneMappingExposure = baseExposure;
   renderer.shadowMap.enabled = !low;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
@@ -246,6 +250,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   const screenFill = new THREE.PointLight("#4f8dff", 0.9, 1.6, 1.8);
   screenFill.position.set(0.0, 1.05, 0.2);
   scene.add(screenFill);
+  const ledBase = led.intensity;
+  const fillBase = screenFill.intensity;
 
   // ---------- Room ----------
   const floor = mesh(new THREE.PlaneGeometry(9, 9), std("#c9a58a", 0.85, 0, { map: floorTex() }), false);
@@ -666,6 +672,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   cup.add(cupOuter, cupInner, cupBottom, rimM);
   scene.add(cup);
   pick("cup", cup);
+  const intro = createIntro(scene, cup, low);
 
   // ---------- Plant ----------
   const plant = new THREE.Group();
@@ -1165,7 +1172,16 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     // Mid-move: lift a little and widen the lens, like a crane shot.
     const arc = f.ia !== f.ib && !f.reduced ? Math.sin(Math.PI * f.t) : 0;
     p.pos.y += arc * Math.min(0.12, p.pos.distanceTo(p.target) * 0.08);
-    const fovNow = baseFov + arc * 5;
+    // Opening shot: coffee first, then the desk.
+    const introT = f.intro ?? INTRO_LEN;
+    const ir = intro.update(introT, dt, f.time, f.reduced, p.pos, p.target);
+    if (introT < INTRO_LEN) {
+      p.pos.copy(ir.pos);
+      p.target.copy(ir.target);
+      p.ox *= ir.blend;
+      p.oy *= ir.blend;
+    }
+    const fovNow = baseFov + arc * 5 + ir.fov;
     if (Math.abs(camera.fov - fovNow) > 0.01) {
       camera.fov = fovNow;
       camera.updateProjectionMatrix();
@@ -1419,6 +1435,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     for (const pk of pickables) {
       pk.hop = Math.max(0, pk.hop - dt * 2.2);
       const lift = Math.sin(pk.hop * Math.PI) * 0.012;
+      if (pk.root.userData.introMoved) continue;
       if (pk.id !== "projects" && pk.id !== "experience" && pk.id !== "education") pk.root.position.y = (pk.root.userData.baseY ??= pk.root.position.y) + lift;
     }
 
@@ -1431,6 +1448,19 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       }
       dust.geometry.attributes.position.needsUpdate = true;
     }
+
+    // Intro: the neon sign and the monitors power on during the reveal.
+    intro.sync();
+    renderer.toneMappingExposure = baseExposure * (1 - ir.dark) * (1 - ir.dark);
+    if (ir.neon < 1) {
+      neonMat.opacity = ir.neon;
+      (neonHalo.material as THREE.MeshBasicMaterial).color.multiplyScalar(ir.neon);
+      led.intensity = ledBase * ir.neon;
+    } else led.intensity = ledBase;
+    if (ir.screens < 1) {
+      pMat.uniforms.uBlank.value = cMat.uniforms.uBlank.value = Math.max(pMat.uniforms.uBlank.value, 1 - ir.screens);
+      screenFill.intensity = fillBase * (0.25 + 0.75 * ir.screens);
+    } else screenFill.intensity = fillBase;
 
     if (composer) composer.render(dt);
     else renderer.render(scene, camera);
@@ -1514,6 +1544,11 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       domOff = Math.min(domOff, docMax);
     }
   }
+
+  // Build the intro's shaders now, so the kettle doesn't stutter when it appears.
+  intro.showAll(true);
+  renderer.compile(scene, camera);
+  intro.showAll(false);
 
   return {
     resize(w: number, h: number, rs: Region[]) {

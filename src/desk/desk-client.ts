@@ -7,7 +7,7 @@ import type { DeskData, DeskScene, WorldContent } from "./render";
 
 type Region = { x: number; y: number; w: number; h: number };
 type State = { i: number; t: number; raw: number; hold: number };
-type Frame = { ia: number; ib: number; t: number; hold: number; time: number; px: number; py: number; reduced: boolean };
+type Frame = { ia: number; ib: number; t: number; hold: number; time: number; px: number; py: number; reduced: boolean; intro?: number };
 interface World {
   resize(w: number, h: number, regions: Region[]): void;
   setStep(id: string, step: number): void;
@@ -25,6 +25,11 @@ type WorldModule = {
 };
 
 const WORLD_URL = "/desk3d/world.js";
+// The opening coffee shot (timings match desk3d/intro.ts).
+const INTRO_LEN = 9.6;
+const INTRO_SKIP_TO = 8.1;
+const INTRO_UI_AT = 8.6;
+const INTRO_KEY = "desk-intro-seen";
 
 const TIPS: Record<string, string> = {
   about: "Framed photo · About me",
@@ -110,6 +115,12 @@ function init() {
   let pyT = 0;
   let lastHud = -1;
   let wakeUntil = 0;
+  let introStart = -1;
+  let introOn = false;
+  let skipBtn: HTMLButtonElement | null = null;
+  // ?intro plays it again; ?intro=4.2 holds it at that second (for checking a frame).
+  const introHold = Number(new URLSearchParams(location.search).get("intro") || NaN);
+  const introNow = () => (!introOn ? INTRO_LEN : Number.isFinite(introHold) ? introHold : introStart < 0 ? 0 : (performance.now() - introStart) / 1000);
 
   const compact = () => vw < 760 || vw / vh < 0.9;
 
@@ -203,7 +214,18 @@ function init() {
     const ib = Math.min(st.i + 1, scenes.length - 1);
 
     if (world) {
-      world.draw({ ia, ib, t: st.t, hold: st.raw === 0 ? st.hold : 1, time, px, py, reduced: reduced.matches });
+      const it = introNow();
+      world.draw({ ia, ib, t: st.t, hold: st.raw === 0 ? st.hold : 1, time, px, py, reduced: reduced.matches, intro: it });
+      if (introOn) {
+        if (it >= INTRO_UI_AT && root!.classList.contains("is-intro")) {
+          root!.classList.remove("is-intro");
+          root!.classList.add("intro-reveal");
+          skipBtn?.classList.remove("is-on");
+        }
+        if (it >= INTRO_LEN) endIntro();
+        // The clock starts once the first frame is on screen, so a slow first frame doesn't eat the start.
+        else if (introStart < 0) introStart = performance.now();
+      }
     }
 
     scenes.forEach((s, idx) => {
@@ -278,9 +300,65 @@ function init() {
     py += (pyT - py) * kp;
     render(now / 1000);
     const moving = uCur !== uTarget || Math.abs(pxT - px) + Math.abs(pyT - py) > 0.002;
-    const keepGoing = !document.hidden && (moving || now < wakeUntil || (!low && !reduced.matches && !!world));
+    const keepGoing = !document.hidden && (introOn || moving || now < wakeUntil || (!low && !reduced.matches && !!world));
     if (keepGoing) requestAnimationFrame(loop);
     else running = false;
+  }
+
+  // ---------- Opening shot ----------
+  function shouldPlayIntro() {
+    if (reduced.matches || location.hash.length > 1 || window.scrollY > 4) return false;
+    if (new URLSearchParams(location.search).has("intro")) return true;
+    try {
+      return !sessionStorage.getItem(INTRO_KEY);
+    } catch {
+      return true;
+    }
+  }
+  function startIntro() {
+    introOn = true;
+    introStart = -1;
+    root!.classList.add("is-intro");
+    document.documentElement.classList.add("desk-lock");
+    try {
+      sessionStorage.setItem(INTRO_KEY, "1");
+    } catch {
+      /* private mode: it just plays again next time */
+    }
+    skipBtn = document.createElement("button");
+    skipBtn.type = "button";
+    skipBtn.className = "desk-skip";
+    skipBtn.textContent = "Skip intro";
+    skipBtn.addEventListener("click", skipIntro);
+    root!.appendChild(skipBtn);
+    requestAnimationFrame(() => {
+      if (root!.classList.contains("is-intro")) skipBtn?.classList.add("is-on");
+    });
+    window.addEventListener("keydown", onIntroKey);
+    window.addEventListener("wheel", skipIntro, { passive: true });
+    window.addEventListener("touchmove", skipIntro, { passive: true });
+  }
+  function skipIntro() {
+    if (!introOn) return;
+    const t = introNow();
+    if (t < INTRO_SKIP_TO) introStart = performance.now() - INTRO_SKIP_TO * 1000;
+  }
+  function onIntroKey(ev: KeyboardEvent) {
+    if (["Escape", "Enter", " ", "ArrowDown", "PageDown", "End"].includes(ev.key)) {
+      if (ev.key === " " || ev.key.startsWith("Arrow") || ev.key.startsWith("Page")) ev.preventDefault();
+      skipIntro();
+    }
+  }
+  function endIntro() {
+    introOn = false;
+    root!.classList.remove("is-intro", "intro-reveal");
+    document.documentElement.classList.remove("desk-lock");
+    skipBtn?.remove();
+    skipBtn = null;
+    window.removeEventListener("keydown", onIntroKey);
+    window.removeEventListener("wheel", skipIntro);
+    window.removeEventListener("touchmove", skipIntro);
+    wake();
   }
 
   function scrollToScene(idx: number, step = 0, smoothScroll = true) {
@@ -415,6 +493,7 @@ function init() {
       world = w;
       lastStep.fill(-1);
       layout();
+      if (shouldPlayIntro()) startIntro();
       root.classList.add("is-3d");
       wake();
     } catch (err) {
