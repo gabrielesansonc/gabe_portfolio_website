@@ -14,6 +14,9 @@ import { ballTex, cupTex, floorTex, glowTex, neonTex, plaster, rnd, woodTop } fr
 import { codeColumn, diplomaTex, makeCanvas, paintAboutCard, paintDocHeader, paintEditor, paintPhone, paintProjectCard, paintXpDoc, paintXpList, texFrom, titleTex } from "./screens";
 import type { About, Buttons, Degree, Job, PhoneItem, XpDoc } from "./screens";
 
+// True only in the build that exports the scene for the Blender light bake.
+declare const __BAKE__: boolean;
+
 export type Region = { x: number; y: number; w: number; h: number };
 export interface WorldContent {
   titles: Record<string, string>;
@@ -140,6 +143,52 @@ void main(){
 }`;
 const SCREEN_VERT = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
+type BakeInfo = { rect: [number, number, number, number]; scale: number };
+const BAKE_GAIN = 1;
+/** Gives the given surfaces their baked light. Returns false (and
+ *  changes nothing) if the baked maps can't be loaded. */
+async function loadBake(targets: [THREE.Mesh, string, number][]) {
+  try {
+    const res = await fetch("/desk3d/bake/manifest.json");
+    if (!res.ok) return false;
+    const man = (await res.json()) as { version: string; maps: Record<string, BakeInfo> };
+    const loader = new THREE.TextureLoader();
+    const maps = await Promise.all(
+      targets.map(([, name]) => {
+        const info = man.maps[name];
+        return info ? loader.loadAsync(`/desk3d/bake/${name}.webp?v=${man.version}`).then((t) => ({ t, info })) : null;
+      }),
+    );
+    if (maps.some((m) => !m)) return false;
+    targets.forEach(([m, , slot], i) => {
+      const { t, info } = maps[i]!;
+      const [u0, v0, u1, v1] = info.rect;
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.channel = 0;
+      t.anisotropy = 8;
+      t.repeat.set(1 / (u1 - u0), 1 / (v1 - v0));
+      t.offset.set(-u0 / (u1 - u0), -v0 / (v1 - v0));
+      const list = Array.isArray(m.material) ? m.material.slice() : [m.material];
+      const k = slot < 0 ? 0 : slot;
+      // Diffuse light comes only from the bake; the live lights and the
+      // environment still add their glossy sheen on top.
+      const mat = (list[k] as THREE.MeshStandardMaterial).clone();
+      mat.lightMap = t;
+      mat.lightMapIntensity = Math.PI * info.scale * BAKE_GAIN;
+      mat.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader
+          .replace("#include <lights_fragment_maps>", "reflectedLight.directDiffuse = vec3(0.0);\nirradiance = vec3(0.0);\n#include <lights_fragment_maps>\niblIrradiance = vec3(0.0);");
+      };
+      mat.customProgramCacheKey = () => "baked";
+      list[k] = mat;
+      m.material = Array.isArray(m.material) ? list : list[0];
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[], opts: WorldOptions) {
   const low = opts.lowPower;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: "high-performance" });
@@ -194,14 +243,17 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   // ---------- Room ----------
   const floor = mesh(new THREE.PlaneGeometry(9, 9), std("#c9a58a", 0.85, 0, { map: floorTex() }), false);
   floor.rotation.x = -Math.PI / 2;
+  floor.name = "bake_floor";
   scene.add(floor);
   const wallMat = std("#eadbc8", 0.95, 0, { map: plaster() });
   const wall = mesh(new THREE.PlaneGeometry(9, 4), wallMat, false);
   wall.position.set(0, 2, -0.46);
+  wall.name = "bake_wall";
   scene.add(wall);
   const side = mesh(new THREE.PlaneGeometry(6, 4), wallMat, false);
   side.position.set(-1.9, 2, 2.5);
   side.rotation.y = Math.PI / 2;
+  side.name = "bake_side";
   scene.add(side);
   scene.add(box(9, 0.08, 0.015, std("#efe4d6", 0.6), V(0, 0.04, -0.452)));
 
@@ -229,7 +281,10 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   const woodSide = std("#5d3a1f", 0.8);
   const desk = new THREE.Group();
   const topMat = std("#ffffff", 0.62, 0, { map: wood });
-  desk.add(box(1.72, 0.05, 0.72, [woodSide, woodSide, topMat, woodSide, woodSide, woodSide], V(0, TOP - 0.025, -0.02)));
+  topMat.name = "bake_desk_top";
+  const deskTop = box(1.72, 0.05, 0.72, [woodSide, woodSide, topMat, woodSide, woodSide, woodSide], V(0, TOP - 0.025, -0.02));
+  deskTop.name = "bake_desk";
+  desk.add(deskTop);
   const metal = std("#1b1c1f", 0.5, 0.4);
   for (const x of [-0.7, 0.7]) {
     desk.add(box(0.07, TOP - 0.05, 0.05, metal, V(x, (TOP - 0.05) / 2, -0.04)));
@@ -360,6 +415,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   pmBody.add(box(pw + 0.024, ph + 0.024, 0.024, black));
   const pScreen = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), pMat);
   pScreen.position.z = 0.0125;
+  pScreen.name = "screen_p";
   pmBody.add(pScreen);
   pm.add(pmBody);
   scene.add(pm);
@@ -375,6 +431,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   const cz = -0.02;
   const cScreen = new THREE.Mesh(new THREE.CylinderGeometry(R, R, ch, 48, 1, true, Math.PI - half, half * 2), cMat);
   cScreen.position.set(0, cy, cz + R);
+  cScreen.name = "screen_c";
   const cBody = new THREE.Group();
   cBody.add(cScreen);
   const shell = mesh(new THREE.CylinderGeometry(R + 0.012, R + 0.012, ch + 0.024, 48, 1, true, Math.PI - half - 0.012, half * 2 + 0.024), new THREE.MeshStandardMaterial({ color: "#1b2438", roughness: 0.5, side: THREE.DoubleSide }));
@@ -639,6 +696,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   ballShadow.rotation.x = -Math.PI / 2;
   ballShadow.position.set(ballHome.x, 0.002, ballHome.z);
   scene.add(ballShadow);
+  let ballShadowBase = 0.5;
 
   const loadImg = (src: string) =>
     new Promise<HTMLImageElement | null>((res) => {
@@ -777,6 +835,22 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     geo.setAttribute("position", new THREE.BufferAttribute(arr, 3));
     dust = new THREE.Points(geo, new THREE.PointsMaterial({ map: glow, size: 0.012, color: "#ffe6c4", transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
     scene.add(dust);
+  }
+  // ---------- Baked light ----------
+  // Soft shadows and bounced light on the room and the desk top were baked
+  // offline in Blender with Cycles (see desk3d/bake). Those surfaces show
+  // their own colors times the baked light: steady, soft, and free to draw,
+  // so phones get the same lighting. Real-time shadows stay on the objects.
+  if (__BAKE__) {
+    (globalThis as Record<string, unknown>).__deskScene = scene;
+  } else {
+    const baked = await loadBake([
+      [floor, "floor", -1],
+      [wall, "wall", -1],
+      [side, "side", -1],
+      [deskTop, "desk", 2],
+    ]);
+    if (baked) ballShadowBase = 0.2;
   }
   opts.onProgress?.(0.9);
 
@@ -1189,7 +1263,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     // frame wobbles and settles
     const fw = arrivedAt === "about" ? Math.exp(-arriveClock * 3.5) * Math.sin(arriveClock * 14) * 0.05 : 0;
     frame.rotation.z = fw;
-    (ballShadow.material as THREE.MeshBasicMaterial).opacity = 0.5 - (ball.position.y - ballHome.y) * 3;
+    (ballShadow.material as THREE.MeshBasicMaterial).opacity = ballShadowBase * (1 - (ball.position.y - ballHome.y) * 6);
 
 
     for (const pk of pickables) {
