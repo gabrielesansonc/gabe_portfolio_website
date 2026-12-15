@@ -129,7 +129,7 @@ const CSS = `
 /* section titles */
 .dk-title{display:flex;justify-content:center;align-items:center;pointer-events:none}
 .dk-tchip{position:relative;display:flex;flex-direction:column;align-items:center;padding:1.2cqw 4cqw 2.4cqw;border-radius:2cqw}
-.dk-tchip::before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(90deg,rgba(10,25,47,.8),rgba(10,25,47,.62) 75%,rgba(10,25,47,0));opacity:var(--plate,0)}
+.dk-tchip::before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(90deg,rgba(10,25,47,0),rgba(10,25,47,.72) 16%,rgba(10,25,47,.72) 84%,rgba(10,25,47,0));opacity:var(--plate,0)}
 .dk-tnum{position:relative;padding:.5cqw 1.6cqw;border-radius:2cqw;background:var(--acc);color:#0A192F;font:800 2.7cqw/1 ${MONO};margin-bottom:1.4cqw}
 .dk-tword{position:relative;font:800 var(--tsz,9.6cqw)/1 ${DISPLAY};letter-spacing:.01em;color:#FFF4E0;text-transform:uppercase;white-space:nowrap;text-shadow:0 .5cqw 1.2cqw rgba(10,25,47,.6)}
 .dk-tword::after{content:"";display:block;margin:1.4cqw auto 0;width:28%;height:.7cqw;border-radius:.4cqw;background:var(--acc)}

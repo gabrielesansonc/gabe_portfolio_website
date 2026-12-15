@@ -957,7 +957,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
 
   const shots: Record<string, Shot> = {
     top: { focus: V(0.0, 0.94, -0.12), dir: V(0, 0.3, 1).normalize(), halfW: 0.95, halfH: 0.5, accent: BRAND.blue },
-    about: { focus: V(0.63, TOP + 0.225, -0.16), dir: frameNormal.clone().add(V(-0.04, 0.12, 0.12)).normalize(), halfW: 0.2, halfH: 0.19, via: [V(0.55, 1.2, 0.95)], accent: BRAND.blue },
+    about: { focus: V(0.63, TOP + 0.262, -0.16), dir: frameNormal.clone().add(V(-0.04, 0.12, 0.12)).normalize(), halfW: 0.2, halfH: 0.205, via: [V(0.55, 1.2, 0.95)], accent: BRAND.blue },
     experience: { focus: bothCenter.clone().add(V(0, 0.05, 0)), dir: V(0.02, 0.06, 1).normalize(), halfW: 0.57, halfH: 0.32, via: [V(0.3, 1.2, 0.9)], accent: BRAND.blue },
     projects: { focus: cardsAt.clone().add(V(0, -0.06, 0)), dir: V(-0.08, 0.2, 1).normalize(), halfW: 0.25, halfH: 0.175, via: [V(0.05, 0.95, 0.75), V(0.25, 0.42, 0.95)], accent: BRAND.orange },
     finance: { focus: phonePos, dir: V(-0.05, 0.8, 0.6).normalize(), halfW: 0.047, halfH: 0.08, via: [V(-0.05, 0.75, 0.9)], accent: BRAND.yellow },
@@ -1278,10 +1278,9 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       const DZ = 0.12;
       const w = 2 * halfW * (narrow ? 0.64 : 0.27);
       const h = w / tt.aspect;
-      const topPad = ((narrow ? 132 : 84) / vh) * 2 * halfH;
-      const leftPad = ((narrow ? 18 : 40) / vw) * 2 * halfW;
-      // Line the plate's left edge up with the page margin.
-      const dockPos = V((-halfW + leftPad + w / 2 - (w * (1 - tt.frac)) / 2) * DZ, (halfH - topPad - h / 2) * DZ, -DZ).applyMatrix4(camera.matrixWorld);
+      // Centered just under the menu, so it never covers the text below.
+      const topPad = ((narrow ? 64 : 70) / vh) * 2 * halfH;
+      const dockPos = V(0, (halfH - topPad - h / 2) * DZ, -DZ).applyMatrix4(camera.matrixWorld);
       if (here) {
         tt.mesh.position.copy(dockPos);
         tt.mesh.quaternion.copy(camera.quaternion);
@@ -1316,9 +1315,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       const dockDir = dockPos.clone().sub(camera.position).normalize();
       const dir = flyDir.lerp(dockDir, dock).normalize();
       const sNow = THREE.MathUtils.lerp(flyAt1, w, dock) * DZ;
-      // The word sits at the left of its panel; keep it centered in flight.
-      const right = V(1, 0, 0).applyQuaternion(camera.quaternion);
-      tt.mesh.position.copy(camera.position).addScaledVector(dir, DZ).addScaledVector(right, ((sNow * (1 - tt.frac)) / 2) * (1 - dock));
+      tt.mesh.position.copy(camera.position).addScaledVector(dir, DZ);
       tt.mesh.quaternion.copy(camera.quaternion);
       tt.mesh.scale.setScalar(sNow);
       text.show(tt.panel, smooth01(0.04, 0.22, f.t), false);

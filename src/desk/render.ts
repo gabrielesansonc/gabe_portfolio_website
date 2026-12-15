@@ -206,13 +206,7 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
   const data: DeskData = { scenes, world: worldContent(content, scenes) };
   const has = (id: string) => scenes.some((s) => s.id === id);
 
-  const pad = (n: number) => String(n).padStart(2, "0");
   const hud = `
-<div class="desk-hud" aria-hidden="true">
-  <div class="hud-stop"><span class="hud-num">01</span><span class="hud-of">/${pad(scenes.length)}</span><span class="hud-label">${esc(scenes[0].label)}</span></div>
-  <ol class="hud-track">${scenes.map((s, i) => `<li data-hud="${i}" title="${esc(s.label)}"></li>`).join("")}</ol>
-  <p class="hud-hint"><span class="desk-mouse"></span>Scroll to move. Click things on the desk.</p>
-</div>
 <div class="desk-tip" aria-hidden="true"></div>
 <div class="desk-loader" aria-hidden="true">
   <p class="loader-title">Setting up the desk</p>
