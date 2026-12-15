@@ -388,7 +388,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
 
   // ---------- Framed photo ----------
   const frame = new THREE.Group();
-  frame.position.set(0.56, TOP, -0.27);
+  frame.position.set(0.64, TOP, -0.19);
   frame.rotation.y = -0.2;
   const tilt = new THREE.Group();
   tilt.rotation.x = -0.13;
@@ -408,7 +408,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
 
   // ---------- Cup ----------
   const cup = new THREE.Group();
-  cup.position.set(0.71, TOP, -0.05);
+  cup.position.set(0.79, TOP, 0.1);
   const cupOuter = mesh(new THREE.CylinderGeometry(0.04, 0.032, 0.07, 40, 1, true), std("#ffffff", 0.25, 0, { map: cupTex() }));
   cupOuter.position.y = 0.035;
   const cupInner = mesh(new THREE.CylinderGeometry(0.037, 0.03, 0.066, 40, 1, true), std("#e9e6df", 0.3, 0, { side: THREE.BackSide }));
@@ -530,7 +530,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
 
   const shots: Record<string, Shot> = {
     top: { focus: V(0.02, 1.0, -0.12), dir: V(0, 0.16, 1).normalize(), halfW: 0.95, halfH: 0.5, accent: BRAND.blue },
-    about: { focus: framePos, dir: frameNormal.clone().add(V(-0.15, 0.25, 0.1)).normalize(), halfW: 0.13, halfH: 0.13, via: [V(0.5, 1.15, 0.95)], accent: BRAND.blue },
+    about: { focus: framePos, dir: frameNormal.clone().add(V(0.32, 0.24, 0.1)).normalize(), halfW: 0.12, halfH: 0.13, via: [V(0.75, 1.15, 0.9)], accent: BRAND.blue },
     experience: { focus: pCenter, dir: pNormal.clone().add(V(0, 0.04, 0)).normalize(), halfW: pw * 0.56, halfH: ph * 0.55, via: [V(0.18, 1.15, 0.8)], accent: BRAND.blue },
     projects: { focus: V(-0.255, TOP + 0.06, -0.085), dir: V(0.3, 0.38, 1).normalize(), halfW: 0.075, halfH: 0.07, via: [V(-0.12, 1.02, 0.5)], accent: BRAND.yellow },
     football: { focus: ballHome.clone(), dir: V(-0.38, 0.3, 1).normalize(), halfW: 0.15, halfH: 0.15, via: [V(0.02, 0.95, 0.75), V(0.2, 0.42, 0.95)], accent: BRAND.orange },

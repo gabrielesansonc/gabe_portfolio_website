@@ -801,6 +801,12 @@ html:not(.desk-js) .desk-goat {
   .hud-hint {
     display: none;
   }
+  .desk-js .desk-hud {
+    transition: opacity 0.3s ease;
+  }
+  .desk-js .desk[data-stop="top"] .desk-hud {
+    opacity: 0;
+  }
   .desk-text {
     font-size: 14px;
   }
