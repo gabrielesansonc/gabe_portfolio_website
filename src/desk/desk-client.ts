@@ -7,7 +7,6 @@ import type { Region, World } from "../../desk3d/world";
 import { INTRO_LEN, INTRO_UI_AT } from "./timing";
 
 type State = { i: number; t: number; raw: number; hold: number };
-const INTRO_KEY = "desk-intro-seen";
 
 const TIPS: Record<string, string> = {
   about: "Framed photo · About me",
@@ -20,7 +19,7 @@ const TIPS: Record<string, string> = {
   card: "Click to bring this card forward",
   keys: "Keyboard · click to type",
   plant: "ZZ plant · give it a shake",
-  cup: "Replay coffee intro with sound",
+  cup: "Replay coffee intro",
   button: "Click for a light show",
   neon: "Neon sign · click for a light show",
 };
@@ -95,6 +94,7 @@ function init() {
   let vw = 0;
   let vh = 0;
   let unit = 1;
+  let trackTop = 0;
   let starts: number[] = [];
   let total = 0;
   const lastStep: number[] = scenes.map(() => -1);
@@ -106,24 +106,26 @@ function init() {
   let pyT = 0;
   let lastHud = -1;
   let wakeUntil = 0;
-  let introStart = -1;
+  const nav = root.querySelector<HTMLElement>(".desk-nav")!;
+  const enter = root.querySelector<HTMLButtonElement>(".desk-enter")!;
+  const soundtrack = new Audio("/desk/coffee.mp3");
+  const baking = import.meta.env.DEV && import.meta.env.PUBLIC_DESK_BAKE === "1";
   let introOn = false;
-  const player = root.querySelector<HTMLElement>(".desk-player")!;
-  const sound = player.querySelector<HTMLButtonElement>(".desk-sound")!;
-  const skip = player.querySelector<HTMLButtonElement>(".desk-skip")!;
-  const replay = root.querySelector<HTMLButtonElement>(".desk-replay")!;
-  const soundtrack = new Audio();
-  soundtrack.preload = "none";
-  soundtrack.src = "/desk/coffee.mp3";
-  let audible = false;
-  let pausedAt = -1;
-  // ?intro plays it again; ?intro=4.2 holds it at that second (for checking a frame).
-  let introHold = Number(new URLSearchParams(location.search).get("intro") || NaN);
+  let firstFrame = false;
+  let elapsed = 0;
+  let startedAt: number | null = null;
+  let playRequest = 0;
+  let audioTimeout = 0;
+
   function introNow() {
     if (!introOn) return INTRO_LEN;
-    if (Number.isFinite(introHold)) return clamp(introHold, 0, INTRO_LEN);
-    const now = pausedAt >= 0 ? pausedAt : performance.now();
-    return introStart < 0 ? 0 : (now - introStart) / 1000;
+    return elapsed + (startedAt === null ? 0 : (performance.now() - startedAt) / 1000);
+  }
+
+  if (!baking) {
+    history.scrollRestoration = "manual";
+    html.classList.add("desk-lock");
+    stage.inert = nav.inert = true;
   }
 
   const compact = () => vw < 760 || vw / vh < 0.9;
@@ -148,8 +150,8 @@ function init() {
   }
 
   function scrollUnits(): number {
-    const top = track.getBoundingClientRect().top + window.scrollY;
-    return clamp((window.scrollY - top) / unit, 0, total);
+    if (introOn) return 0;
+    return clamp((window.scrollY - trackTop) / unit, 0, total);
   }
 
   function layout() {
@@ -176,6 +178,7 @@ function init() {
       if (s.kind === "screen") panels[i]?.classList.toggle("is-in-world", !!world);
       if (s.kind === "screen") panels[i]?.classList.toggle("is-card", !world);
     });
+    trackTop = track.getBoundingClientRect().top + window.scrollY;
     uTarget = scrollUnits();
     uCur = uTarget;
     wake();
@@ -208,7 +211,7 @@ function init() {
     });
     const body = p.querySelector<HTMLElement>(".desk-window-body");
     const active = p.querySelector<HTMLElement>(`.xp-job[data-step="${step}"]`);
-    if (body && active) {
+    if (body && active && (!world || p.matches(":focus-within"))) {
       const target = active.offsetTop - body.clientHeight * 0.18;
       body.scrollTo({ top: Math.max(0, target), behavior: reduced.matches ? "auto" : "smooth" });
     }
@@ -247,16 +250,17 @@ function init() {
 
     if (world) {
       const it = introNow();
-      world.draw({ ia, ib, t: st.t, hold: st.raw === 0 ? st.hold : 1, time, px, py, reduced: reduced.matches, intro: it });
+      world.draw({
+        ia, ib, t: st.t, hold: st.raw === 0 ? st.hold : 1, time, px, py,
+        reduced: reduced.matches, intro: it,
+        scrolling: !introOn && Math.abs(uTarget - uCur) * unit > 1,
+      });
       if (introOn) {
         if (it >= INTRO_UI_AT && root!.classList.contains("is-intro")) {
           root!.classList.remove("is-intro");
           root!.classList.add("intro-reveal");
-          player.hidden = true;
         }
         if (it >= INTRO_LEN) endIntro();
-        // The clock starts once the first frame is on screen, so a slow first frame doesn't eat the start.
-        else if (introStart < 0) introStart = performance.now();
       }
     }
 
@@ -301,107 +305,94 @@ function init() {
     }
     const dt = Math.min(0.1, Math.max(0, (now - lastT) / 1000));
     lastT = now;
-    const k = reduced.matches ? 1 : 1 - Math.exp(-dt * 7);
+    // A short filter takes the edge off wheel steps without leaving the
+    // camera drifting long after the trackpad stops.
+    const k = reduced.matches ? 1 : 1 - Math.exp(-dt * 18);
     uCur += (uTarget - uCur) * k;
-    if (Math.abs(uTarget - uCur) < 0.0004) uCur = uTarget;
+    if (Math.abs(uTarget - uCur) * unit < 0.5) uCur = uTarget;
     const kp = 1 - Math.exp(-dt * 4);
     px += (pxT - px) * kp;
     py += (pyT - py) * kp;
     render(now / 1000);
+    // Let the browser present the first frame before starting audio. GPU setup
+    // can keep the main thread busy even after the first draw call returns.
+    if (firstFrame) {
+      firstFrame = false;
+      requestAnimationFrame(playIntro);
+    }
     const moving = uCur !== uTarget || Math.abs(pxT - px) + Math.abs(pyT - py) > 0.002;
-    const keepGoing = !document.hidden && (introOn || moving || now < wakeUntil || (!low && !reduced.matches && !!world));
+    const keepGoing = !document.hidden && (introOn
+      ? startedAt !== null
+      : moving || now < wakeUntil || (!low && !reduced.matches && !!world));
     if (keepGoing) requestAnimationFrame(loop);
     else running = false;
   }
 
   // ---------- Opening shot ----------
-  function shouldPlayIntro() {
-    if (reduced.matches || location.hash.length > 1 || window.scrollY > 4) return false;
-    if (new URLSearchParams(location.search).has("intro")) return true;
-    try {
-      return !sessionStorage.getItem(INTRO_KEY);
-    } catch {
-      return true;
-    }
+  function pauseIntro() {
+    elapsed = introNow();
+    startedAt = null;
+    ++playRequest;
+    clearTimeout(audioTimeout);
+    soundtrack.pause();
   }
-  function setSound(on: boolean) {
-    audible = on;
-    sound.setAttribute("aria-pressed", String(on));
-    sound.querySelector("span")!.textContent = on ? "Sound on" : "Sound off";
-    if (!on) {
-      soundtrack.pause();
-      return;
+
+  function playIntro() {
+    if (!introOn || document.hidden || startedAt !== null) return;
+    enter.hidden = true;
+    const request = ++playRequest;
+    // A missing or stalled media file must never trap visitors on the opening frame.
+    function startClock() {
+      if (request !== playRequest || startedAt !== null) return;
+      clearTimeout(audioTimeout);
+      const audioLead = Math.max(0, soundtrack.currentTime - elapsed);
+      startedAt = performance.now() - audioLead * 1000;
+      wake();
     }
-    soundtrack.currentTime = Math.min(introNow(), INTRO_LEN);
-    soundtrack.play().catch(() => {
-      if (audible && soundtrack.paused) setSound(false);
+    audioTimeout = window.setTimeout(() => {
+      if (soundtrack.currentTime <= elapsed) soundtrack.pause();
+      startClock();
+    }, 4000);
+    soundtrack.play().then(startClock, (error) => {
+      if (request !== playRequest) return;
+      if (error.name === "NotAllowedError") {
+        clearTimeout(audioTimeout);
+        enter.hidden = false;
+        enter.focus({ preventScroll: true });
+      } else startClock();
     });
   }
-  sound.addEventListener("click", () => setSound(!audible));
-  skip.addEventListener("click", skipIntro);
-  replay.addEventListener("click", () => {
-    introHold = NaN;
-    if (location.hash) history.replaceState(null, "", location.pathname);
-    window.scrollTo({ top: 0, behavior: "instant" });
-    uTarget = uCur = 0;
-    startIntro();
-    introStart = performance.now();
-    setSound(true);
-    sound.focus({ preventScroll: true });
-    wake();
-  });
+  enter.addEventListener("click", playIntro);
 
   function startIntro() {
     hideTip();
     introOn = true;
-    introStart = -1;
+    elapsed = 0;
+    soundtrack.currentTime = 0;
     root!.classList.add("is-intro");
-    document.documentElement.classList.add("desk-lock");
-    try {
-      sessionStorage.setItem(INTRO_KEY, "1");
-    } catch {
-      /* private mode: it just plays again next time */
-    }
-    player.hidden = false;
-    stage.inert = true;
-    root!.querySelector<HTMLElement>(".desk-nav")!.inert = true;
-    soundtrack.preload = "auto";
-    window.addEventListener("keydown", onIntroKey);
-    window.addEventListener("wheel", skipIntro, { passive: true });
-    window.addEventListener("touchmove", skipIntro, { passive: true });
+    html.classList.add("desk-lock");
+    stage.inert = nav.inert = true;
+    window.scrollTo({ top: 0, behavior: "instant" });
+    uTarget = uCur = 0;
+    firstFrame = true;
+    wake();
   }
-  function skipIntro() {
-    if (!introOn) return;
-    endIntro();
-  }
-  function onIntroKey(ev: KeyboardEvent) {
-    if (ev.target instanceof HTMLButtonElement && (ev.key === "Enter" || ev.key === " ")) return;
-    if (["Escape", "Enter", " ", "ArrowDown", "PageDown", "End"].includes(ev.key)) {
-      if (ev.key === " " || ev.key.startsWith("Arrow") || ev.key.startsWith("Page")) ev.preventDefault();
-      skipIntro();
-    }
-  }
+
   function endIntro() {
+    pauseIntro();
     introOn = false;
     root!.classList.remove("is-intro", "intro-reveal");
-    document.documentElement.classList.remove("desk-lock");
-    setSound(false);
-    pausedAt = -1;
-    stage.inert = false;
-    root!.querySelector<HTMLElement>(".desk-nav")!.inert = false;
-    player.hidden = true;
-    window.removeEventListener("keydown", onIntroKey);
-    window.removeEventListener("wheel", skipIntro);
-    window.removeEventListener("touchmove", skipIntro);
+    html.classList.remove("desk-lock");
+    stage.inert = nav.inert = false;
+    if (location.hash) goHash(false);
     wake();
   }
 
   function scrollToScene(idx: number, step = 0, smoothScroll = true) {
     const s = scenes[idx];
-    const top = track.getBoundingClientRect().top + window.scrollY;
     const within = s.id === "experience" ? ((step + 0.035) / s.steps) * s.hold : s.steps > 1 ? ((step + 0.5) / s.steps) * s.hold : s.hold * 0.4;
     window.scrollTo({
-      top: top + (starts[idx] + within) * unit,
+      top: trackTop + (starts[idx] + within) * unit,
       behavior: smoothScroll && !reduced.matches ? "smooth" : "auto",
     });
   }
@@ -440,7 +431,7 @@ function init() {
     pxT = clamp((ev.clientX / vw) * 2 - 1, -1, 1);
     pyT = clamp((ev.clientY / vh) * 2 - 1, -1, 1);
     wake(600);
-    if (introOn || !world || ev.pointerType !== "mouse" || !onDesk(ev.target)) return hideTip();
+    if (introOn || Math.abs(uTarget - uCur) > .01 || !world || ev.pointerType !== "mouse" || !onDesk(ev.target)) return hideTip();
     const [x, y] = stageXY(ev);
     const id = world.hover(x, y);
     if (id === "cup" && reduced.matches) return hideTip();
@@ -464,8 +455,9 @@ function init() {
     const id = world.poke(x, y);
     wake(4500);
     if (!id) return;
-    if (id === "cup" && !reduced.matches) {
-      replay.click();
+    if (id === "cup") {
+      if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+      startIntro();
       return;
     }
     // Buttons drawn on the cards and the phone open real links.
@@ -487,6 +479,7 @@ function init() {
 
   const onScroll = () => {
     uTarget = scrollUnits();
+    if (tip?.classList.contains("is-on")) hideTip();
     wake();
   };
   window.addEventListener("scroll", onScroll, { passive: true });
@@ -499,23 +492,13 @@ function init() {
     layout();
   };
   window.addEventListener("resize", onResize);
-  reduced.addEventListener("change", () => {
-    if (reduced.matches) skipIntro();
-    wake();
-  });
+  reduced.addEventListener("change", () => wake());
   document.addEventListener("visibilitychange", () => {
-    if (introOn && document.hidden) {
-      pausedAt = performance.now();
-      soundtrack.pause();
+    if (introOn && !firstFrame && enter.hidden) {
+      if (document.hidden) pauseIntro();
+      else playIntro();
     }
-    if (!document.hidden) {
-      if (introOn && pausedAt >= 0) {
-        if (introStart >= 0) introStart += performance.now() - pausedAt;
-        pausedAt = -1;
-        if (audible) setSound(true);
-      }
-      wake();
-    }
+    if (!document.hidden) wake();
   });
 
   lastW = stage.clientWidth;
@@ -530,8 +513,9 @@ function init() {
     const start = ids.indexOf(hash);
     if (start >= 0) scrollToScene(start, 0, smoothJump);
   };
-  window.addEventListener("hashchange", () => goHash(true));
-  if (location.hash.length > 1) goHash(false);
+  window.addEventListener("hashchange", () => {
+    if (world && !introOn) goHash(true);
+  });
 
   // Load the 3D world.
   (async () => {
@@ -555,7 +539,8 @@ function init() {
       );
       lastStep.fill(-1);
       layout();
-      if (shouldPlayIntro()) startIntro();
+      if (baking) goHash(false);
+      else startIntro();
       root.classList.add("is-3d");
       wake();
     } catch (err) {

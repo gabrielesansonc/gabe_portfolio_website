@@ -320,14 +320,7 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
 <div class="desk" id="desk">
   <script type="application/json" id="desk-data">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>
   ${nav}
-  <div class="desk-player" hidden>
-    <button type="button" class="desk-sound" aria-pressed="false" aria-label="Intro sound">
-      <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7" aria-hidden="true">
-        <path d="M2 8v4m4-8v12m4-10v8m4-12v16m4-11v6"/>
-      </svg><span>Sound off</span>
-    </button>
-    <button type="button" class="desk-skip">Skip intro</button>
-  </div>
+  <button class="desk-enter" type="button" hidden><span>Enter portfolio</span></button>
   <div class="desk-track">
     <div class="desk-stage">
       <canvas class="desk-canvas" aria-hidden="true"></canvas>
@@ -340,7 +333,6 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
         <button type="button" aria-label="Next item">›</button>
       </div>
       <div class="desk-utils">
-        <button class="desk-replay" type="button"><span aria-hidden="true">↻</span> Replay with sound</button>
         <a href="?read">Text view</a>
       </div>
       ${heroPanel}

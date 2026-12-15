@@ -737,6 +737,7 @@ html:not(.desk-js) .desk-goat {
 html.desk-lock,
 html.desk-lock body {
   overflow: hidden;
+  overscroll-behavior: none;
 }
 .desk-js .desk.is-intro .desk-utils,
 .desk-js .desk.is-intro .desk-nav,
@@ -757,7 +758,6 @@ html.desk-lock body {
     opacity: 0;
   }
 }
-.desk-player:not([hidden]),
 .desk-pages:not([hidden]),
 .desk-utils {
   position: absolute;
@@ -767,12 +767,27 @@ html.desk-lock body {
   bottom: max(16px, env(safe-area-inset-bottom));
   z-index: 8;
 }
-.desk-player:not([hidden]) {
+.desk-enter:not([hidden]) {
   position: fixed;
-  justify-content: space-between;
-  inset-inline: clamp(16px, 3vw, 40px);
+  inset: 0;
   z-index: 50;
-  pointer-events: none;
+  display: grid;
+  place-items: end center;
+  padding-bottom: max(12dvh, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent 50%, rgb(3 10 25 / 72%));
+  cursor: pointer;
+  border: 0;
+}
+.desk-enter span {
+  padding: 16px 28px;
+  border-radius: 32px;
+  background: #ffdb76;
+  color: #081327;
+  font: 600 16px/1.15 var(--font-sans);
+}
+.desk-enter:focus-visible span {
+  outline: 2px solid white;
+  outline-offset: 5px;
 }
 .desk-utils {
   right: clamp(14px, 2.5vw, 32px);
@@ -784,7 +799,6 @@ html.desk-lock body {
 }
 .desk-utils > *,
 .desk-pages,
-.desk-player button,
 .desk-resume {
   color: #fff;
   background: rgb(8 19 39 / 82%);
@@ -795,7 +809,6 @@ html.desk-lock body {
   text-decoration: none;
   pointer-events: auto;
 }
-.desk-player button,
 .desk-utils > *,
 .desk-resume {
   display: inline-flex;
@@ -804,16 +817,6 @@ html.desk-lock body {
   padding: 0 16px;
   min-height: 42px;
   cursor: pointer;
-}
-.desk-sound svg,
-.desk-replay span {
-  color: #ffd778;
-}
-.desk-sound[aria-pressed="false"] svg {
-  opacity: 0.55;
-}
-.desk-replay span {
-  font-size: 19px;
 }
 .desk-pages button {
   border: 0;
@@ -824,13 +827,11 @@ html.desk-lock body {
   height: 40px;
   cursor: pointer;
 }
-.desk-utils > :hover,
-.desk-player button:hover {
+.desk-utils > :hover {
   background: #21467e;
 }
 html:not(.can-resume) .desk-resume,
-.desk:not(.is-3d) .desk-utils,
-.desk:not([data-stop="top"]) .desk-replay {
+.desk:not(.is-3d) .desk-utils {
   display: none;
 }
 .desk-js .desk.is-3d:not(.is-intro) .desk-panel.is-in-world:focus-within {
@@ -915,11 +916,6 @@ html:not(.desk-js) .desk-screen {
   }
   .desk-js .desk-contact {
     bottom: 70px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .desk-replay {
-    display: none;
   }
 }
 @media (min-width: 760px) and (min-aspect-ratio: 9/10) {

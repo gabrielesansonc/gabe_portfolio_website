@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { canvasTex, rnd } from "./textures";
-import { INTRO_LEN } from "../src/desk/timing";
+import { INTRO_LEN, INTRO_UI_AT } from "../src/desk/timing";
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const ease = (a: number, b: number, t: number) => THREE.MathUtils.smoothstep(t, a, b);
@@ -325,7 +325,7 @@ export function createIntro(scene: THREE.Scene, cup: THREE.Group, low: boolean) 
 
   function update(t: number, time: number, reduced: boolean, scrollPos: THREE.Vector3, scrollTarget: THREE.Vector3, aspect: number, baseFov: number) {
     const on = t < INTRO_LEN;
-    const reveal = ease(5.65, INTRO_LEN, t);
+    const reveal = reduced ? Number(t >= INTRO_UI_AT) : ease(5.65, INTRO_LEN, t);
     const clock = on ? t : time;
     level = 0.008 + 0.05 * ease(1.72, 4.32, t);
     sync();
@@ -342,9 +342,9 @@ export function createIntro(scene: THREE.Scene, cup: THREE.Group, low: boolean) 
     out.screens = ease(6.7, 7.55, t);
     out.fov = 0;
     if (on) {
-      const rise = ease(0.05, 2.1, t);
-      const overhead = ease(2.05, 5.8, t);
-      const arc = ease(0.1, 5.9, t);
+      const rise = reduced ? 1 : ease(0.05, 2.1, t);
+      const overhead = reduced ? 0 : ease(2.05, 5.8, t);
+      const arc = reduced ? 0.44 : ease(0.1, 5.9, t);
       const theta = -0.53 + 0.93 * arc;
       const radius = 0.158 + 0.122 * rise - 0.18 * overhead;
       const fit = Math.max(1, (0.91 - 0.24 * rise + 0.13 * overhead) / aspect);

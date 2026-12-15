@@ -52,6 +52,7 @@ export interface Frame {
   px: number;
   py: number;
   reduced: boolean;
+  scrolling: boolean;
   /** Seconds into the opening coffee shot; missing or >= INTRO_LEN when it's over. */
   intro?: number;
 }
@@ -1178,14 +1179,15 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     const b = poseFor(ib, time);
     if (t >= 1) return b;
     const via = shotList[ib].via ?? [];
-    const pts = [a.pos, ...via, b.pos];
     const key = `${ia}-${ib}`;
     let curve = curveCache.get(key);
     if (!curve) {
-      curve = new THREE.CatmullRomCurve3(pts, false, "centripetal");
+      curve = new THREE.CatmullRomCurve3([a.pos, ...via, b.pos], false, "centripetal");
       curveCache.set(key, curve);
-    } else {
-      curve.points = pts;
+    } else if (!curve.points[0].equals(a.pos) || !curve.points[curve.points.length - 1].equals(b.pos)) {
+      // Only the orbit and diploma positions vary between layout changes.
+      curve.points[0].copy(a.pos);
+      curve.points[curve.points.length - 1].copy(b.pos);
       curve.updateArcLengths();
     }
     const tt = t;
@@ -1305,6 +1307,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   let phoneGlow = 0.55;
   let baseFov = 36;
   let editorClock = 0;
+  let lastShadow = -Infinity;
   const smooth01 = (a: number, b: number, v: number) => {
     const x = Math.min(1, Math.max(0, (v - a) / (b - a)));
     return x * x * (3 - 2 * x);
@@ -1381,7 +1384,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       let prog = 0;
       if (f.ia === xpIdx) prog = f.t === 0 ? f.hold : 1;
       const offT = smooth01(0.06, 0.94, prog) * Math.max(0, 1 - d.view);
-      xpOff += (offT - xpOff) * (f.reduced ? 1 : 1 - Math.exp(-dt * 9));
+      // Page progress is already smoothed by the camera controller.
+      xpOff = offT;
       (compactMode ? pMat : cMat).uniforms.uDocOff.value = xpOff;
       const k = jobInView(xpOff);
       if (k !== xpStep) {
@@ -1393,7 +1397,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     }
     pMat.uniforms.uScroll.value = (time * 0.012) % 1;
     cMat.uniforms.uScroll.value = (time * 0.009 + 0.3) % 1;
-    if (time - editorClock > 1 && mixNow < 0.99 && (f.ia === 0 || f.ib === xpIdx || f.ib === sceneIds.length - 1)) {
+    if (!f.scrolling && time - editorClock > 1 && mixNow < 0.99 && (f.ia === 0 || f.ib === xpIdx || f.ib === sceneIds.length - 1)) {
       editorClock = time;
       paintEditor(chromeC.g, chromeC.c.width, chromeC.c.height, BRAND.blue, time);
       chromeTex.needsUpdate = true;
@@ -1511,6 +1515,15 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       screenFill.intensity = fillBase * (0.25 + 0.75 * ir.screens);
     } else screenFill.intensity = fillBase;
 
+    // The directional light is fixed in world space. Reuse its depth map
+    // during travel, refreshing for moving props and immediately on arrival.
+    if (!low) {
+      renderer.shadowMap.autoUpdate = !f.scrolling;
+      if (!f.scrolling || f.time - lastShadow >= 1 / 12) {
+        renderer.shadowMap.needsUpdate = true;
+        lastShadow = f.time;
+      }
+    }
     if (composer && lens) {
       lens.enabled = introT < 7.6;
       if (lens.enabled) {

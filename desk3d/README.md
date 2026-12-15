@@ -4,7 +4,8 @@ Run `pnpm dev` from the project root. Astro loads the scene from
 `desk3d/world.ts` on demand and bundles it with Three.js during `pnpm build`.
 The HTML and the surface textures both use the content in `src/config/index.ts`.
 
-Use `?intro` to replay the opening or `?intro=3.6` to inspect a frame.
+The coffee opening plays on each 3D page load. Browsers that block audible
+autoplay show “Enter portfolio” first. Click the mug to replay the opening.
 `?lite` skips the postprocessing and live shadows. `?read` opens the HTML
 portfolio without downloading Three.js.
 
