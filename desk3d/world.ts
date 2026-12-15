@@ -11,7 +11,9 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
 import { VignetteShader } from "three/examples/jsm/shaders/VignetteShader.js";
 import { ballTex, cupTex, floorTex, glowTex, neonTex, plaster, rnd, woodTop } from "./textures";
-import { codeColumn, diplomaTex, makeCanvas, paintAboutCard, paintDocHeader, paintEditor, paintPhone, paintProjectCard, paintXpDoc, paintXpList, texFrom, titleTex } from "./screens";
+import { codeColumn, diplomaTex, makeCanvas, paintAboutCard, paintDocHeader, paintEditor, paintPhone, paintProjectCard, paintXpDoc, paintXpList, texFrom } from "./screens";
+import { aboutView, cardView, codeView, createTextLayer, diplomaView, fitAbout, fitDiploma, fitTitle, phoneView, setPhonePage, titleView, xpDoc, xpList } from "./dom";
+import type { Panel } from "./dom";
 import type { About, Buttons, Degree, Job, PhoneItem, XpDoc } from "./screens";
 
 // True only in the build that exports the scene for the Blender light bake.
@@ -102,6 +104,7 @@ uniform sampler2D uCode; uniform sampler2D uInfo; uniform sampler2D uChrome;
 uniform float uMix; uniform float uScroll; uniform float uRep; uniform float uFlip; uniform float uHasChrome; uniform float uTime;
 uniform vec4 uRect; uniform vec3 uAccent;
 uniform sampler2D uDoc; uniform float uHasDoc; uniform float uDocTop; uniform float uDocView; uniform float uDocOff;
+uniform float uBlank;
 varying vec2 vUv;
 void main(){
   vec2 uv = vec2(mix(vUv.x, 1.0 - vUv.x, uFlip), vUv.y);
@@ -138,6 +141,8 @@ void main(){
   // soft vignette and a faint scanline, like a lit screen
   float vig = smoothstep(1.05, 0.35, length((uv - 0.5) * vec2(1.0, 1.2)));
   col *= 0.82 + 0.18 * vig;
+  // While real web text sits on the screen, the glass under it stays plain.
+  col = mix(col, vec3(0.05, 0.075, 0.133), uBlank);
   gl_FragColor = vec4(col * 1.08, 1.0);
   #include <colorspace_fragment>
 }`;
@@ -203,6 +208,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   scene.background = bg;
   scene.fog = new THREE.Fog(bg, 4.5, 10);
   const camera = new THREE.PerspectiveCamera(36, 1, 0.02, 30);
+  // Real HTML text, placed on the objects (see dom.ts).
+  const text = createTextLayer(canvas.parentElement ?? document.body);
 
   if (document.fonts?.ready) await document.fonts.ready;
   opts.onProgress?.(0.2);
@@ -341,6 +348,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
         uDocTop: { value: 0.08 },
         uDocView: { value: 1 },
         uDocOff: { value: 0 },
+        uBlank: { value: 0 },
       },
       vertexShader: SCREEN_VERT,
       fragmentShader: SCREEN_FRAG,
@@ -420,6 +428,16 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   pm.add(pmBody);
   scene.add(pm);
   pick("experience", pmBody);
+  const pCodeL = codeView(false, "xg.py");
+  const pListL = xpList(jobs);
+  const pDocL = xpDoc(jobs);
+  const pBox = document.createElement("div");
+  pBox.style.background = "#0d1322";
+  pBox.append(pCodeL, pListL, pDocL);
+  pBox.style.setProperty("--cs", "2.5cqw");
+  pBox.style.setProperty("--ls", "4.5cqw");
+  pBox.style.setProperty("--ds", "4.6cqw");
+  const pPanel = text.panel(pScreen, pw, ph, pBox, V(0, 0, 0.0006));
   const portraitCorners = [V(-pw / 2, ph / 2, 0.013), V(pw / 2, ph / 2, 0.013), V(pw / 2, -ph / 2, 0.013), V(-pw / 2, -ph / 2, 0.013)];
 
   // ---------- Curved monitor (right of it) ----------
@@ -452,6 +470,31 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   const cx = R * Math.sin(half);
   const czc = cz + R - R * Math.cos(half);
   const curvedCorners = [V(-cx, cy + ch / 2, czc), V(cx, cy + ch / 2, czc), V(cx, cy - ch / 2, czc), V(-cx, cy - ch / 2, czc)];
+  // The text sits on a flat sheet across the curve, a little behind its edges.
+  const cCodeL = codeView(true, "model.py");
+  const cListL = xpList(jobs);
+  const cDocL = xpDoc(jobs);
+  const cBox = document.createElement("div");
+  cBox.style.background = "#0d1322";
+  cBox.append(cCodeL, cListL, cDocL);
+  cBox.style.setProperty("--cs", "1.3cqw");
+  cBox.style.setProperty("--ls", "2.1cqw");
+  cBox.style.setProperty("--ds", "2.3cqw");
+  const cPw = cx * 2 * 0.985;
+  const cPanel = text.panel(cBody, cPw, ch * 0.985, cBox, V(0, cy, cz + (czc - cz) * 0.55));
+  const setXpLayers = () => {
+    pListL.style.display = compactMode ? "none" : "";
+    pDocL.style.display = compactMode ? "" : "none";
+    cListL.style.display = compactMode ? "" : "none";
+    cDocL.style.display = compactMode ? "none" : "";
+  };
+  setXpLayers();
+  let monVis = 0;
+  let domOff = 0;
+  let domStep = -1;
+  let docMax = 0;
+  let docView = 0;
+  let docTops: number[] = [];
 
   // ---------- Keyboard ----------
   const kb = new THREE.Group();
@@ -590,6 +633,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   const aboutInner = new THREE.Group();
   aboutInner.add(aboutHalo, aboutMesh);
   aboutCard.add(aboutInner);
+  const aboutBox = aboutView(content.about);
+  const aboutPanel = text.panel(aboutMesh, aboutW, aboutH, aboutBox, V(0, 0, 0.0005));
   aboutCard.visible = false;
   aboutMesh.renderOrder = 12;
   aboutHalo.renderOrder = 11;
@@ -749,7 +794,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     const g = new THREE.Group();
     g.add(halo, m);
     cards.add(g);
-    return { g, m, halo, btn, size: [cc.c.width, cc.c.height] as const, item: it };
+    const panel = text.panel(m, cardW, cardH, cardView(it, i, content.ball.length, "Football"), V(0, 0, 0.0005));
+    return { g, m, halo, btn, panel, size: [cc.c.width, cc.c.height] as const, item: it };
   });
   cards.visible = false;
   scene.add(cards);
@@ -777,6 +823,10 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   phoneScreen.rotation.x = -Math.PI / 2;
   phoneScreen.position.y = 0.0085;
   phone.add(phoneScreen);
+  const phoneBox = phoneView(content.phone);
+  const phonePanel = text.panel(phoneScreen, phW - 0.006, phL - 0.008, phoneBox, V(0, 0, 0.0004));
+  setPhonePage(phoneBox, 0);
+  let phoneVis = 0;
   scene.add(phone);
   pick("finance", phone);
   let phoneStep = 0;
@@ -784,6 +834,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   const paintPhoneNow = () => {
     if (!content.phone.length) return;
     phoneButtons = paintPhone(phoneC.g, phoneC.c.width, phoneC.c.height, content.phone, phoneImgs, phoneStep, BRAND.yellow);
+    setPhonePage(phoneBox, phoneStep);
     phoneTex.needsUpdate = true;
   };
   paintPhoneNow();
@@ -791,6 +842,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   // ---------- Diplomas on the wall ----------
   const diplomas = new THREE.Group();
   const diplomaSpots: THREE.Vector3[] = [];
+  const dipPanels: Panel[] = [];
+  let eduVis = 0;
   const frameWood = std("#2b1d14", 0.55);
   const schoolLogos = await Promise.all(content.education.map((d) => (d.logo ? loadImg(`/desk/logo-${d.logo}.webp`) : Promise.resolve(null))));
   content.education.forEach((d, i) => {
@@ -806,6 +859,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.3), new THREE.MeshBasicMaterial({ map: diplomaTex(d, schoolLogos[i]), color: "#f2ece0" }));
     paper.position.z = 0.023;
     g.add(paper);
+    dipPanels.push(text.panel(paper, 0.4, 0.3, diplomaView(d), V(0, 0, 0.0004)));
     diplomaSpots.push(g.position.clone().add(V(0, 0, 0.03)));
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.325), new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.05, metalness: 0, transparent: true, opacity: 0.05 }));
     glass.position.z = 0.0235;
@@ -822,28 +876,18 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   scene.add(picLight, picLight.target);
 
   // ---------- Section titles that the camera flies past ----------
-  const titles = new Map<string, { mesh: THREE.Mesh; aspect: number; frac: number; plate: THREE.Mesh }>();
+  // Real text in an anchor that flies with the camera, then docks top left.
+  const titles = new Map<string, { mesh: THREE.Object3D; aspect: number; frac: number; panel: Panel }>();
   sceneIds.forEach((id, i) => {
-    const text = content.titles[id];
-    if (!text || i === 0) return;
+    const label = content.titles[id];
+    if (!label || i === 0) return;
     const accent = id === "projects" ? BRAND.orange : id === "finance" ? BRAND.yellow : id === "education" ? BRAND.lime : BRAND.blue;
-    const { tex, aspect, frac, plate: plateTex } = titleTex(text, String(i + 1).padStart(2, "0"), accent);
-    const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(1, 1 / aspect),
-      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, opacity: 0 }),
-    );
-    m.renderOrder = 999;
+    const aspect = 4;
+    const m = new THREE.Group();
     m.visible = false;
-    // The plate is a child so it moves and scales with the title.
-    const plate = new THREE.Mesh(
-      new THREE.PlaneGeometry(frac, 0.82 / aspect),
-      new THREE.MeshBasicMaterial({ map: plateTex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, opacity: 0 }),
-    );
-    plate.position.set(0, -0.02 / aspect, -0.001);
-    plate.renderOrder = 998;
-    m.add(plate);
     scene.add(m);
-    titles.set(id, { mesh: m, aspect, frac, plate });
+    const panel = text.panel(m, 1, 1 / aspect, titleView(label, String(i + 1).padStart(2, "0"), accent));
+    titles.set(id, { mesh: m, aspect, frac: 0.6, panel });
   });
 
   // ---------- Dust in the light ----------
@@ -914,19 +958,19 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   const shots: Record<string, Shot> = {
     top: { focus: V(0.0, 0.94, -0.12), dir: V(0, 0.3, 1).normalize(), halfW: 0.95, halfH: 0.5, accent: BRAND.blue },
     about: { focus: V(0.63, TOP + 0.225, -0.16), dir: frameNormal.clone().add(V(-0.04, 0.12, 0.12)).normalize(), halfW: 0.2, halfH: 0.19, via: [V(0.55, 1.2, 0.95)], accent: BRAND.blue },
-    experience: { focus: bothCenter.clone().add(V(0, 0.05, 0)), dir: V(0.02, 0.06, 1).normalize(), halfW: 0.6, halfH: 0.34, via: [V(0.3, 1.2, 0.9)], accent: BRAND.blue },
-    projects: { focus: cardsAt.clone().add(V(0, -0.06, 0)), dir: V(-0.08, 0.2, 1).normalize(), halfW: 0.31, halfH: 0.2, via: [V(0.05, 0.95, 0.75), V(0.25, 0.42, 0.95)], accent: BRAND.orange },
-    finance: { focus: phonePos, dir: V(-0.05, 0.8, 0.6).normalize(), halfW: 0.06, halfH: 0.1, via: [V(-0.05, 0.75, 0.9)], accent: BRAND.yellow },
-    education: { focus: (diplomaSpots[0] ?? diplomaCenter).clone(), dir: V(0, 0, 1), halfW: 0.25, halfH: 0.19, via: [V(-0.2, 1.3, 0.7)], accent: BRAND.lime },
+    experience: { focus: bothCenter.clone().add(V(0, 0.05, 0)), dir: V(0.02, 0.06, 1).normalize(), halfW: 0.57, halfH: 0.32, via: [V(0.3, 1.2, 0.9)], accent: BRAND.blue },
+    projects: { focus: cardsAt.clone().add(V(0, -0.06, 0)), dir: V(-0.08, 0.2, 1).normalize(), halfW: 0.25, halfH: 0.175, via: [V(0.05, 0.95, 0.75), V(0.25, 0.42, 0.95)], accent: BRAND.orange },
+    finance: { focus: phonePos, dir: V(-0.05, 0.8, 0.6).normalize(), halfW: 0.047, halfH: 0.08, via: [V(-0.05, 0.75, 0.9)], accent: BRAND.yellow },
+    education: { focus: (diplomaSpots[0] ?? diplomaCenter).clone(), dir: V(0, 0, 1), halfW: 0.215, halfH: 0.165, via: [V(-0.2, 1.3, 0.7)], accent: BRAND.lime },
     contact: { focus: V(0.05, 0.95, -0.1), dir: V(0.32, 0.42, 1).normalize(), halfW: 1.05, halfH: 0.75, via: [V(0.45, 1.5, 1.5)], orbit: 0.12, accent: BRAND.blue },
   };
   const xpDesk = shots.experience;
-  const xpPhone: Shot = { focus: pCenter, dir: pNormal.clone().add(V(0, 0.04, 0)).normalize(), halfW: pw * 0.56, halfH: ph * 0.55, via: [V(0.0, 1.15, 0.8)], accent: BRAND.blue };
+  const xpPhone: Shot = { focus: pCenter, dir: pNormal.clone().add(V(0, 0.04, 0)).normalize(), halfW: pw * 0.53, halfH: ph * 0.52, via: [V(0.0, 1.15, 0.8)], accent: BRAND.blue };
   const shotList = sceneIds.map((id) => shots[id] ?? shots.top);
   const xpIdx = sceneIds.indexOf("experience");
   const projIdx = sceneIds.indexOf("projects");
   const projDesk = shots.projects;
-  const projPhone: Shot = { ...projDesk, focus: cardsAt.clone().add(V(0, -0.03, 0)), halfW: cardW * 0.62, halfH: cardH * 0.7 };
+  const projPhone: Shot = { ...projDesk, focus: cardsAt.clone().add(V(0, -0.03, 0)), halfW: cardW * 0.58, halfH: cardH * 0.64 };
   const topDesk = shots.top;
   const topPhone: Shot = { ...topDesk, focus: V(0.0, 1.0, -0.12), halfW: 0.6, halfH: 0.62 };
   const topIdx = sceneIds.indexOf("top");
@@ -938,7 +982,12 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   let eduStep = 0;
   const eduFocus = shots.education.focus;
   // On a phone the diploma fills most of the width; same focus point, so it follows the steps.
-  const eduPhone: Shot = { ...eduDesk, halfW: 0.21, halfH: 0.17 };
+  const eduPhone: Shot = { ...eduDesk, halfW: 0.2, halfH: 0.16 };
+  const finIdx = sceneIds.indexOf("finance");
+  const contactIdx = sceneIds.indexOf("contact");
+  const monStops = [topIdx, xpIdx, contactIdx].filter((i) => i >= 0);
+  const finStops = [finIdx].filter((i) => i >= 0);
+  const eduStops = [eduIdx].filter((i) => i >= 0);
 
   let vw = 1;
   let vh = 1;
@@ -1179,6 +1228,38 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       chromeTex.needsUpdate = true;
     }
 
+    // Real text on the monitors: code by default, experience at its stop.
+    const ease = f.reduced ? 1 : 1 - Math.exp(-dt * 6);
+    monVis += (stopVis(f, monStops) - monVis) * ease;
+    text.show(pPanel, monVis);
+    text.show(cPanel, monVis);
+    pMat.uniforms.uBlank.value = cMat.uniforms.uBlank.value = Math.min(1, monVis * 1.6);
+    if (monVis > 0) {
+      const codeOp = String(Math.round((1 - mixNow) * 100) / 100);
+      const xpOp = String(Math.round(mixNow * 100) / 100);
+      pCodeL.style.opacity = cCodeL.style.opacity = codeOp;
+      pListL.style.opacity = pDocL.style.opacity = cListL.style.opacity = cDocL.style.opacity = xpOp;
+      // The experience document scrolls with the page; the list lights the job in view.
+      let prog = 0;
+      if (f.ia === xpIdx) prog = f.t === 0 ? f.hold : 1;
+      const target = smooth01(0.06, 0.94, prog) * docMax;
+      domOff += (target - domOff) * (f.reduced ? 1 : 1 - Math.exp(-dt * 9));
+      const sc = (compactMode ? pDocL : cDocL).querySelector<HTMLElement>(".dk-scroll");
+      if (sc) sc.style.transform = `translate3d(0,${(-domOff).toFixed(1)}px,0)`;
+      let kk = 0;
+      docTops.forEach((tp, i) => {
+        if (tp <= domOff + docView * 0.3) kk = i;
+      });
+      if (kk !== domStep) {
+        domStep = kk;
+        (compactMode ? cListL : pListL).querySelectorAll("li").forEach((li, i) => li.classList.toggle("on", i === kk));
+      }
+    }
+    phoneVis += (stopVis(f, finStops) - phoneVis) * ease;
+    text.show(phonePanel, phoneVis);
+    eduVis += (stopVis(f, eduStops) - eduVis) * ease;
+    for (const dp of dipPanels) text.show(dp, eduVis);
+
     // Section titles: each one flies in on the way to its stop, then settles
     // at the top left of the view and stays there while you're in that section.
     camera.updateMatrixWorld();
@@ -1192,21 +1273,22 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       const on = arriving || here;
       tt.mesh.visible = on;
       if (!on) continue;
-      const mat = tt.mesh.material as THREE.MeshBasicMaterial;
-      // Docked spot, in camera space at depth 1 (the title ignores depth).
+      // Docked spot, in camera space close to the lens (DZ) so the title
+      // always sorts in front of the monitors and cards.
+      const DZ = 0.12;
       const w = 2 * halfW * (narrow ? 0.64 : 0.27);
       const h = w / tt.aspect;
       const topPad = ((narrow ? 132 : 84) / vh) * 2 * halfH;
       const leftPad = ((narrow ? 18 : 40) / vw) * 2 * halfW;
       // Line the plate's left edge up with the page margin.
-      const dockPos = V(-halfW + leftPad + w / 2 - (w * (1 - tt.frac)) / 2, halfH - topPad - h / 2, -1).applyMatrix4(camera.matrixWorld);
-      const plateMat = tt.plate.material as THREE.MeshBasicMaterial;
+      const dockPos = V((-halfW + leftPad + w / 2 - (w * (1 - tt.frac)) / 2) * DZ, (halfH - topPad - h / 2) * DZ, -DZ).applyMatrix4(camera.matrixWorld);
       if (here) {
         tt.mesh.position.copy(dockPos);
         tt.mesh.quaternion.copy(camera.quaternion);
-        tt.mesh.scale.setScalar(w);
-        mat.opacity = f.t > 0 && f.ib !== idx ? 1 - smooth01(0, 0.25, f.t) : 1;
-        plateMat.opacity = mat.opacity;
+        tt.mesh.scale.setScalar(w * DZ);
+        const o = f.t > 0 && f.ib !== idx ? 1 - smooth01(0, 0.25, f.t) : 1;
+        text.show(tt.panel, o, false);
+        setPlate(tt.panel, 1);
         continue;
       }
       if (f.reduced) {
@@ -1228,15 +1310,19 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       const flyScale = span * dEnd * 0.52 * (0.6 + 0.4 * pop) * back;
       // Compare sizes at the same distance: the dock is at depth 1.
       const dock = smooth01(0.55, 0.92, f.t);
-      const flyAt1 = flyScale / Math.max(0.05, flyPos.distanceTo(camera.position));
+      // Never wider than the screen, even for long names.
+      const flyAt1 = Math.min(flyScale / Math.max(0.05, flyPos.distanceTo(camera.position)), (0.86 * 2 * halfW) / Math.max(0.2, tt.frac));
       const flyDir = flyPos.clone().sub(camera.position).normalize();
       const dockDir = dockPos.clone().sub(camera.position).normalize();
       const dir = flyDir.lerp(dockDir, dock).normalize();
-      tt.mesh.position.copy(camera.position).addScaledVector(dir, 1);
+      const sNow = THREE.MathUtils.lerp(flyAt1, w, dock) * DZ;
+      // The word sits at the left of its panel; keep it centered in flight.
+      const right = V(1, 0, 0).applyQuaternion(camera.quaternion);
+      tt.mesh.position.copy(camera.position).addScaledVector(dir, DZ).addScaledVector(right, ((sNow * (1 - tt.frac)) / 2) * (1 - dock));
       tt.mesh.quaternion.copy(camera.quaternion);
-      tt.mesh.scale.setScalar(THREE.MathUtils.lerp(flyAt1, w, dock));
-      mat.opacity = smooth01(0.04, 0.22, f.t);
-      plateMat.opacity = dock;
+      tt.mesh.scale.setScalar(sNow);
+      text.show(tt.panel, smooth01(0.04, 0.22, f.t), false);
+      setPlate(tt.panel, dock);
     }
 
     // The about card rises out of the photo frame while you're at that stop.
@@ -1250,7 +1336,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       const over = 1 + Math.sin(e * Math.PI) * 0.06;
       aboutInner.position.set(0, -(1 - e) * 0.2 + Math.sin(time * 1.2) * 0.004, 0);
       aboutInner.scale.setScalar(Math.max(0.001, e * over));
-      (aboutMesh.material as THREE.MeshBasicMaterial).opacity = e;
+      (aboutMesh.material as THREE.MeshBasicMaterial).opacity = 0;
+      text.show(aboutPanel, e);
       (aboutHalo.material as THREE.MeshBasicMaterial).opacity = e * 0.32;
     }
     aboutBeamMat.opacity = aboutVis * 0.06;
@@ -1277,7 +1364,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
         c.g.rotation.set(0, -Math.max(-1, Math.min(1, k)) * 0.26, 0);
         c.g.scale.setScalar(Math.max(0.001, e * over * (1 - ak * 0.2)));
         const mm = c.m.material as THREE.MeshBasicMaterial;
-        mm.opacity = e;
+        mm.opacity = 0; // the card itself is real text now (its HTML panel)
+        text.show(c.panel, e * (1 - ak * 0.4), ak < 0.3);
         mm.color.setScalar(1 - ak * 0.35);
         (c.halo.material as THREE.MeshBasicMaterial).opacity = e * (1 - ak) * 0.35;
         c.g.renderOrder = c.m.renderOrder = c.halo.renderOrder = 10 - Math.round(Math.abs(k) * 2);
@@ -1323,7 +1411,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     // phone screen wakes up when you arrive
     const wakeT = arrivedAt === "finance" ? Math.min(1, arriveClock * 2.5) : 0;
     phoneGlow += ((arrivedAt === "finance" ? 1 : 0.55) - phoneGlow) * (1 - Math.exp(-dt * 4));
-    (phoneScreen.material as THREE.MeshBasicMaterial).color.setScalar(phoneGlow + Math.sin(wakeT * Math.PI) * 0.25);
+    // Under the real text the glass goes plain, so nothing shows through twice.
+    (phoneScreen.material as THREE.MeshBasicMaterial).color.setScalar((phoneGlow + Math.sin(wakeT * Math.PI) * 0.25) * (1 - 0.88 * Math.min(1, phoneVis * 1.6)));
     // frame wobbles and settles
     const fw = arrivedAt === "about" ? Math.exp(-arriveClock * 3.5) * Math.sin(arriveClock * 14) * 0.05 : 0;
     frame.rotation.z = fw;
@@ -1348,6 +1437,85 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
 
     if (composer) composer.render(dt);
     else renderer.render(scene, camera);
+    text.render(scene, camera);
+  }
+
+  /** How much a thing shown only at some stops should be visible now. */
+  function stopVis(f: Frame, stops: number[]) {
+    const a = stops.includes(f.ia);
+    const b = stops.includes(f.ib);
+    if (f.t === 0 || f.ia === f.ib) return a ? 1 : 0;
+    if (a && b) return 1;
+    if (a) return 1 - smooth01(0, 0.35, f.t);
+    if (b) return smooth01(0.6, 0.95, f.t);
+    return 0;
+  }
+  function setPlate(p: Panel, v: number) {
+    const k = (Math.round(v * 50) / 50).toString();
+    if (p.el.dataset.plate !== k) {
+      p.el.dataset.plate = k;
+      p.el.style.setProperty("--plate", k);
+    }
+  }
+  /** On-screen pixel distance between two world points when the camera rests at stop idx. */
+  const tmpCam = new THREE.PerspectiveCamera();
+  function pxAt(idx: number, a: THREE.Vector3, b: THREE.Vector3) {
+    if (idx < 0) return 0;
+    const pose = poseFor(idx);
+    tmpCam.copy(camera);
+    tmpCam.fov = baseFov;
+    tmpCam.position.copy(pose.pos);
+    tmpCam.lookAt(pose.target);
+    tmpCam.setViewOffset(vw, vh, pose.ox, pose.oy, vw, vh);
+    tmpCam.updateMatrixWorld();
+    const pa = a.clone().project(tmpCam);
+    const pb = b.clone().project(tmpCam);
+    return Math.hypot(((pa.x - pb.x) * vw) / 2, ((pa.y - pb.y) * vh) / 2);
+  }
+  /** Lays each panel out at about the pixels it covers at its stop, so its text is drawn 1:1. */
+  function layoutText() {
+    scene.updateMatrixWorld(true);
+    const edge = (o: THREE.Object3D, w: number, y = 0, z = 0) => [o.localToWorld(V(-w / 2, y, z)), o.localToWorld(V(w / 2, y, z))] as const;
+    const at = (idx: number, o: THREE.Object3D, w: number, y = 0, z = 0, fallback = 600) => {
+      const [a, b] = edge(o, w, y, z);
+      return pxAt(idx, a, b) || fallback;
+    };
+    const xpAt = xpIdx >= 0 ? xpIdx : topIdx;
+    text.setPx(pPanel, at(xpAt, pScreen, pw));
+    text.setPx(cPanel, at(xpAt, cBody, cPw, cy, cz));
+    text.setPx(phonePanel, at(finIdx, phoneScreen, phW - 0.006));
+    text.setPx(aboutPanel, at(aboutIdx, aboutCard, aboutW));
+    for (const c of cardItems) text.setPx(c.panel, at(projIdx, cards, cardW));
+    const keep = eduFocus.clone();
+    dipPanels.forEach((dp, i) => {
+      eduFocus.copy(diplomaSpots[i]);
+      text.setPx(dp, at(eduIdx, dp.obj.parent!, 0.4));
+    });
+    eduFocus.copy(keep);
+    const narrow = vw / vh < 1;
+    for (const tt of titles.values()) {
+      text.setPx(tt.panel, vw * (narrow ? 0.64 : 0.27));
+      text.measure(tt.panel);
+      tt.frac = fitTitle(tt.panel.el);
+    }
+    text.measure(aboutPanel);
+    fitAbout(aboutBox);
+    for (const dp of dipPanels) {
+      text.measure(dp);
+      fitDiploma(dp.el);
+    }
+    // Experience document: how far it can scroll and where each job starts.
+    text.measure(pPanel);
+    text.measure(cPanel);
+    const docL = compactMode ? pDocL : cDocL;
+    const view = docL.querySelector<HTMLElement>(".dk-view");
+    const sc = docL.querySelector<HTMLElement>(".dk-scroll");
+    if (view && sc) {
+      docView = view.clientHeight;
+      docMax = Math.max(0, sc.offsetHeight - docView);
+      docTops = Array.from(sc.querySelectorAll<HTMLElement>(".dk-job"), (j) => j.offsetTop - docView * 0.05);
+      domOff = Math.min(domOff, docMax);
+    }
   }
 
   return {
@@ -1373,7 +1541,11 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       if (compact !== compactMode) {
         compactMode = compact;
         paintXp();
+        setXpLayers();
+        domStep = -1;
       }
+      text.resize(vw, vh);
+      layoutText();
     },
     /** Which sub-step a scene is on (job on the monitors, project on the phone). */
     setStep(id: string, step: number) {
@@ -1389,6 +1561,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     poke,
     draw,
     dispose() {
+      text.dispose();
       renderer.dispose();
     },
   };

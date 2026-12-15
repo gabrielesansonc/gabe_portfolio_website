@@ -52,7 +52,7 @@ export function wrap(g: CanvasRenderingContext2D, text: string, maxW: number): s
 }
 
 // ---------- Code ----------
-const CODE = `import numpy as np
+export const CODE = `import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import cross_val_score
@@ -96,8 +96,8 @@ model = LogisticRegression().fit(topics, churned)
 drivers = pd.Series(model.coef_[0], topics.columns)
 print(drivers.sort_values(ascending=False).head(5))
 `;
-const KW = new Set(["import", "from", "as", "def", "return", "for", "in", "if", "else", "print", "True", "False", "None", "lambda", "with"]);
-const C = { text: "#d7e0f5", kw: "#ff7ab8", str: "#b8f06a", num: "#ffcf5c", com: "#6b7a99", fn: "#6cb6ff", op: "#9fb0d0", ln: "#3d4a66" };
+export const KW = new Set(["import", "from", "as", "def", "return", "for", "in", "if", "else", "print", "True", "False", "None", "lambda", "with"]);
+export const C = { text: "#d7e0f5", kw: "#ff7ab8", str: "#b8f06a", num: "#ffcf5c", com: "#6b7a99", fn: "#6cb6ff", op: "#9fb0d0", ln: "#3d4a66" };
 
 function drawCodeLine(g: CanvasRenderingContext2D, line: string, x: number, y: number) {
   if (line.trim().startsWith("#")) {
