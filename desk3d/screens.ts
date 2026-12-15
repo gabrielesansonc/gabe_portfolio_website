@@ -8,6 +8,7 @@ export const FONT_MONO = `"JetBrains Mono", "SFMono-Regular", Menlo, Consolas, m
 
 export type Job = { company: string; position: string; dates: string; points: string[] };
 export type PhoneItem = { name: string; summary: string; image: string; url: string; source: string };
+export type About = { name: string; role: string; text: string; lines: string[] };
 export type Degree = { school: string; degree: string; field: string; years: string; dates: string; gpa: string; location: string; logo: string; primary: string; secondary: string };
 
 export function makeCanvas(w: number, h: number) {
@@ -507,6 +508,194 @@ export function paintProjectCard(g: CanvasRenderingContext2D, w: number, h: numb
     y += w * 0.054;
   }
   return buttons(g, pad, h - pad - w * 0.12, w - pad * 2, w * 0.12, accent, it, w * 0.04);
+}
+
+// ---------- Experience as one long document that scrolls on the monitor ----------
+export const DOC_BG = "#0c162d";
+export type XpDoc = { c: HTMLCanvasElement; starts: number[]; headerH: number };
+
+/** Header bar of the scrolling document (stays put while the page scrolls). */
+export function paintDocHeader(g: CanvasRenderingContext2D, w: number, h: number, s: number, title: string) {
+  g.fillStyle = DOC_BG;
+  g.fillRect(0, 0, w, h);
+  chrome(g, w, title, s);
+  return s * 2.2;
+}
+
+/** All jobs stacked in one tall canvas, like a README you scroll through. */
+export function paintXpDoc(jobs: Job[], w: number, viewH: number, tall: boolean, accent: string, maxH: number): XpDoc {
+  let s = tall ? w / 22 : w / 46;
+  const scratch = makeCanvas(8, 8).g;
+  const layout = (sz: number, g: CanvasRenderingContext2D, draw: boolean) => {
+    const x = sz * 1.6;
+    const maxW = w - sz * 3.4;
+    let y = sz * 1.4;
+    const starts: number[] = [];
+    if (draw) {
+      g.fillStyle = "#7f8db0";
+      g.font = `700 ${sz * 0.85}px ${FONT_MONO}`;
+      g.textBaseline = "alphabetic";
+    }
+    y += sz * 1.2;
+    if (draw) g.fillText("# WHERE I'VE WORKED", x, y);
+    y += sz * 1.6;
+    jobs.forEach((j, i) => {
+      starts.push(y - sz * 0.6);
+      y += sz * 1.1;
+      if (draw) {
+        // timeline rail and node
+        g.fillStyle = accent;
+        g.beginPath();
+        g.arc(x - sz * 0.75, y - sz * 0.3, sz * 0.3, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = accent;
+        g.font = `700 ${sz * 0.85}px ${FONT_MONO}`;
+        g.fillText(`${String(i + 1).padStart(2, "0")} / ${String(jobs.length).padStart(2, "0")}   ${j.dates.toUpperCase()}`, x, y);
+      }
+      y += sz * 2.8;
+      if (draw) {
+        g.fillStyle = "#ffffff";
+        g.font = `800 ${sz * 2.3}px ${FONT_DISPLAY}`;
+        g.fillText(j.company, x, y);
+      }
+      y += sz * 1.7;
+      if (draw) {
+        g.fillStyle = "#c9d4f0";
+        g.font = `500 ${sz * 1.15}px ${FONT_UI}`;
+        g.fillText(j.position, x, y);
+      }
+      y += sz * 1.0;
+      const fs = sz * 1.0;
+      g.font = `400 ${fs}px ${FONT_UI}`;
+      for (const p of j.points) {
+        const lines = wrap(g, p, maxW - fs * 1.4);
+        if (draw) {
+          g.fillStyle = accent;
+          g.beginPath();
+          g.arc(x + fs * 0.35, y + fs * 0.98, fs * 0.2, 0, Math.PI * 2);
+          g.fill();
+          g.fillStyle = "#dfe6f7";
+        }
+        for (const l of lines) {
+          y += fs * 1.42;
+          if (draw) g.fillText(l, x + fs * 1.2, y);
+        }
+        y += fs * 0.7;
+      }
+      y += sz * 1.4;
+      if (draw && i < jobs.length - 1) {
+        g.strokeStyle = "rgba(127,141,176,0.25)";
+        g.lineWidth = Math.max(2, sz * 0.06);
+        g.setLineDash([sz * 0.5, sz * 0.4]);
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(w - x, y);
+        g.stroke();
+        g.setLineDash([]);
+      }
+      y += sz * 1.4;
+    });
+    if (draw) {
+      g.fillStyle = "#56637f";
+      g.font = `600 ${sz * 0.8}px ${FONT_MONO}`;
+      g.fillText("-- end of file --", x, y + sz);
+    }
+    // room so the last job can scroll up into full view
+    y += Math.max(sz * 3, viewH * 0.35);
+    return { h: Math.ceil(y), starts };
+  };
+  let m = layout(s, scratch, false);
+  if (m.h > maxH) {
+    s *= (maxH / m.h) * 0.98;
+    m = layout(s, scratch, false);
+  }
+  const { c, g } = makeCanvas(w, Math.min(maxH, m.h));
+  g.fillStyle = DOC_BG;
+  g.fillRect(0, 0, w, c.height);
+  // a faint timeline down the left
+  g.fillStyle = "rgba(43,106,245,0.18)";
+  g.fillRect(s * 0.85 - s * 0.05, s * 4, s * 0.1, c.height - s * 8);
+  const out = layout(s, g, true);
+  return { c, starts: out.starts, headerH: 0 };
+}
+
+// ---------- About me card that rises out of the photo frame ----------
+export function paintAboutCard(g: CanvasRenderingContext2D, w: number, h: number, a: About, accent: string) {
+  g.clearRect(0, 0, w, h);
+  const pad = w * 0.06;
+  const r = w * 0.05;
+  const gr = g.createLinearGradient(0, 0, w, h);
+  gr.addColorStop(0, "rgba(28,48,92,0.97)");
+  gr.addColorStop(1, "rgba(10,25,47,0.97)");
+  g.fillStyle = gr;
+  rr(g, 6, 6, w - 12, h - 12, r);
+  g.fill();
+  g.strokeStyle = accent;
+  g.lineWidth = 8;
+  rr(g, 6, 6, w - 12, h - 12, r);
+  g.stroke();
+  g.strokeStyle = "rgba(255,255,255,0.18)";
+  g.lineWidth = 2;
+  rr(g, 20, 20, w - 40, h - 40, r * 0.8);
+  g.stroke();
+  g.textBaseline = "alphabetic";
+  g.fillStyle = accent;
+  g.font = `700 ${w * 0.03}px ${FONT_MONO}`;
+  g.fillText("ABOUT ME", pad, pad + w * 0.04);
+  let y = pad + w * 0.13;
+  g.fillStyle = "#ffffff";
+  g.font = `800 ${w * 0.075}px ${FONT_DISPLAY}`;
+  g.fillText(a.name, pad, y);
+  // role chip
+  y += w * 0.03;
+  g.font = `700 ${w * 0.03}px ${FONT_UI}`;
+  const rw = g.measureText(a.role).width + w * 0.05;
+  g.fillStyle = "#FFE600";
+  rr(g, pad, y, rw, w * 0.052, w * 0.026);
+  g.fill();
+  g.fillStyle = "#0A192F";
+  g.fillText(a.role, pad + w * 0.025, y + w * 0.037);
+  y += w * 0.052 + w * 0.065;
+  // the paragraph, shrinking until everything fits
+  const lineGap = 1.42;
+  let fs = w * 0.034;
+  const maxW = w - pad * 2;
+  const fits = (size: number) => {
+    g.font = `400 ${size}px ${FONT_UI}`;
+    let hh = wrap(g, a.text, maxW).length * size * lineGap + size * 0.9;
+    g.font = `500 ${size * 0.9}px ${FONT_UI}`;
+    for (const l of a.lines) hh += wrap(g, l, maxW - size * 1.4).length * size * 0.9 * lineGap + size * 0.4;
+    return y + hh <= h - pad;
+  };
+  while (!fits(fs) && fs > w * 0.02) fs *= 0.95;
+  g.fillStyle = "#e3e9f8";
+  g.font = `400 ${fs}px ${FONT_UI}`;
+  for (const l of wrap(g, a.text, maxW)) {
+    g.fillText(l, pad, y);
+    y += fs * lineGap;
+  }
+  y += fs * 0.5;
+  g.strokeStyle = "rgba(127,141,176,0.3)";
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(pad, y - fs * 0.6);
+  g.lineTo(w - pad, y - fs * 0.6);
+  g.stroke();
+  y += fs * 0.4;
+  const ls = fs * 0.9;
+  a.lines.forEach((line) => {
+    g.fillStyle = accent;
+    g.beginPath();
+    g.arc(pad + ls * 0.35, y - ls * 0.35, ls * 0.22, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#aebbd9";
+    g.font = `500 ${ls}px ${FONT_UI}`;
+    for (const l of wrap(g, line, maxW - fs * 1.4)) {
+      g.fillText(l, pad + fs * 1.2, y);
+      y += ls * lineGap;
+    }
+    y += fs * 0.4;
+  });
 }
 
 // ---------- School emblems (drawn, not the official artwork) ----------

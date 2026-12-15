@@ -7,7 +7,7 @@ import type { DeskData, DeskScene, WorldContent } from "./render";
 
 type Region = { x: number; y: number; w: number; h: number };
 type State = { i: number; t: number; raw: number; hold: number };
-type Frame = { ia: number; ib: number; t: number; time: number; px: number; py: number; reduced: boolean };
+type Frame = { ia: number; ib: number; t: number; hold: number; time: number; px: number; py: number; reduced: boolean };
 interface World {
   resize(w: number, h: number, regions: Region[]): void;
   setStep(id: string, step: number): void;
@@ -203,7 +203,7 @@ function init() {
     const ib = Math.min(st.i + 1, scenes.length - 1);
 
     if (world) {
-      world.draw({ ia, ib, t: st.t, time, px, py, reduced: reduced.matches });
+      world.draw({ ia, ib, t: st.t, hold: st.raw === 0 ? st.hold : 1, time, px, py, reduced: reduced.matches });
     }
 
     scenes.forEach((s, idx) => {

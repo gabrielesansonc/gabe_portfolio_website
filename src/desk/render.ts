@@ -17,6 +17,7 @@ export interface DeskScene {
 /** What the 3D world draws on its own screens, signs and diplomas. */
 export interface WorldContent {
   titles: Record<string, string>;
+  about: { name: string; role: string; text: string; lines: string[] };
   experience: { company: string; position: string; dates: string; points: string[] }[];
   ball: WorldProject[];
   phone: WorldProject[];
@@ -128,13 +129,13 @@ export function buildScenes(content: SiteContent): DeskScene[] {
   const edu = content.education ?? [];
   const scenes: DeskScene[] = [
     { id: "top", label: "The desk", kind: "hero", steps: 1, hold: 0.35 },
-    { id: "about", label: "About me", kind: "card", steps: 1, hold: 0.8 },
+    { id: "about", label: "About me", kind: "screen", steps: 1, hold: 0.8 },
     {
       id: "experience",
       label: "Experience",
       kind: "screen",
       steps: Math.max(1, content.experience.length),
-      hold: 0.5 + 0.55 * content.experience.length,
+      hold: 0.6 + 0.8 * content.experience.length,
     },
   ];
   if (groups.ball.length)
@@ -166,6 +167,15 @@ export function worldContent(content: SiteContent, scenes: DeskScene[]): WorldCo
   const groups = groupProjects(content.projects);
   return {
     titles: Object.fromEntries(scenes.map((s) => [s.id, s.label])),
+    about: {
+      name: content.hero.name,
+      role: content.hero.specialty,
+      text: content.about.description.trim(),
+      lines: content.hero.summary
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean),
+    },
     experience: content.experience.map((j) => ({
       company: j.company,
       position: j.position,
