@@ -83,7 +83,37 @@ function init() {
   pages.querySelector("button:first-child")!.addEventListener("click", () => changePage(-1));
   pages.querySelector("button:last-child")!.addEventListener("click", () => changePage(1));
   const tip = root.querySelector<HTMLElement>(".desk-tip");
-  const loaderBar = root.querySelector<HTMLElement>(".loader-bar span");
+  // The loading screen: a Chemex brewing. The brew level and the bar follow
+  // the real loading progress, creeping toward the next milestone meanwhile.
+  const loader = root.querySelector<HTMLElement>(".desk-loader");
+  const loaderWord = root.querySelector<HTMLElement>(".loader-word");
+  const loaderPct = root.querySelector<HTMLElement>(".loader-pct");
+  const brewWords = ["Brewing…", "Cerebrating…", "Waking up…", "Caffeinating…"];
+  let loadTarget = 0.05;
+  let loadShown = 0.05;
+  let wordIndex = 0;
+  const showLoad = () => {
+    if (!loader) return;
+    loader.style.setProperty("--p", loadShown.toFixed(3));
+    if (loaderPct) loaderPct.textContent = `${Math.round(loadShown * 100)}%`;
+  };
+  const loadTimer = window.setInterval(() => {
+    const cap = loadTarget >= 1 ? 1 : Math.min(0.97, loadTarget + 0.15);
+    loadShown += (cap - loadShown) * (loadTarget >= 1 ? 0.5 : 0.06);
+    showLoad();
+  }, 120);
+  loaderWord?.addEventListener("animationiteration", () => {
+    wordIndex = (wordIndex + 1) % brewWords.length;
+    loaderWord.textContent = brewWords[wordIndex];
+  });
+  const setLoad = (p: number) => {
+    loadTarget = Math.max(loadTarget, p);
+  };
+  const doneLoad = () => {
+    loadTarget = loadShown = 1;
+    showLoad();
+    window.clearInterval(loadTimer);
+  };
   const panels = scenes.map((s) => root.querySelector<HTMLElement>(`.desk-panel[data-scene="${s.id}"]`));
   const navIds = new Set(Array.from(root.querySelectorAll<HTMLElement>("nav [data-goto]"), (el) => el.dataset.goto));
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -525,11 +555,10 @@ function init() {
         lowPower: low,
         goatSrc: "/desk/goat-toon.webp",
         content: data.world,
-        onProgress: (p) => {
-          if (loaderBar) loaderBar.style.transform = `scaleX(${p})`;
-        },
+        onProgress: setLoad,
       });
       world = w;
+      doneLoad();
       canvas.addEventListener(
         "webglcontextlost",
         () => {

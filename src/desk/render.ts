@@ -208,8 +208,33 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
 
   const hud = `
 <div class="desk-tip" aria-hidden="true"></div>
-<div class="desk-loader" aria-hidden="true">
-  <p class="loader-title">Setting up the desk</p>
+<div class="desk-loader" aria-hidden="true" style="--p:0.05">
+  <svg class="loader-chemex" viewBox="0 0 120 172" width="120" height="172">
+    <defs>
+      <clipPath id="chemex-bulb"><path d="M54 80 C40 94 22 112 22 132 C22 152 40 164 60 164 C80 164 98 152 98 132 C98 112 80 94 66 80 Z" /></clipPath>
+      <clipPath id="chemex-cone"><path d="M34 12 L60 70 L86 12 Z" /></clipPath>
+    </defs>
+    <path class="cx-filter" d="M30 6 L60 72 L90 6 Z" />
+    <g clip-path="url(#chemex-cone)">
+      <rect class="cx-grounds" x="20" y="34" width="80" height="40" />
+      <rect class="cx-water" x="20" y="22" width="80" height="14" />
+    </g>
+    <g clip-path="url(#chemex-bulb)">
+      <rect class="cx-brew" x="10" y="84" width="100" height="82" />
+    </g>
+    <circle class="cx-drip" cx="60" cy="80" r="2.1" />
+    <circle class="cx-drip cx-drip--2" cx="60" cy="80" r="1.7" />
+    <circle class="cx-drip cx-drip--3" cx="60" cy="80" r="1.9" />
+    <path class="cx-glass" d="M24 10 L54 80 C40 94 22 112 22 132 C22 152 40 164 60 164 C80 164 98 152 98 132 C98 112 80 94 66 80 L96 10" />
+    <path class="cx-glass" d="M24 10 C20 8 18 6 17 4" />
+    <path class="cx-collar" d="M44 62 L76 62 L66 80 L78 100 L42 100 L54 80 Z" />
+    <path class="cx-tie" d="M53 80 L67 80" />
+    <path class="cx-tie" d="M63 81 L66 90" />
+    <circle class="cx-bead" cx="66" cy="93" r="3.4" />
+    <path class="cx-steam" d="M52 2 C48 -6 56 -10 52 -18" />
+    <path class="cx-steam cx-steam--2" d="M66 2 C62 -6 70 -10 66 -18" />
+  </svg>
+  <p class="loader-status"><span class="loader-word">Brewing…</span><span class="loader-pct">5%</span></p>
   <div class="loader-bar"><span></span></div>
 </div>`;
 

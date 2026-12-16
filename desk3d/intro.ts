@@ -111,46 +111,92 @@ export function makeMug() {
   return cup;
 }
 
-function makeKettle() {
-  const kettle = new THREE.Group();
-  const graphite = new THREE.MeshStandardMaterial({ color: "#272734", roughness: 0.32, metalness: 0.58 });
-  const copper = new THREE.MeshStandardMaterial({ color: "#ecab66", roughness: 0.23, metalness: 0.74 });
+// A Chemex: hourglass glass carafe with a wooden collar and leather tie,
+// still holding the brew in its lower bulb. It pours from the channel in the rim.
+function makeChemex() {
+  const chemex = new THREE.Group();
+  const glass = new THREE.MeshPhysicalMaterial({
+    color: "#f2fbf9",
+    roughness: 0.04,
+    metalness: 0,
+    transparent: true,
+    opacity: 0.07,
+    clearcoat: 0.5,
+    clearcoatRoughness: 0.03,
+    envMapIntensity: 1.1,
+    depthWrite: false,
+  });
+  // Glass reads by its edges: more opaque where the surface turns away.
+  glass.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `#include <opaque_fragment>
+      float rim = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.5);
+      gl_FragColor.rgb += vec3(0.16, 0.2, 0.2) * rim;
+      gl_FragColor.a = clamp(gl_FragColor.a + 0.62 * rim, 0.0, 0.8);`,
+    );
+  };
+  glass.customProgramCacheKey = () => "chemex-glass";
+  const wood = new THREE.MeshStandardMaterial({ color: "#7a4520", roughness: 0.7, side: THREE.DoubleSide });
+  const leather = new THREE.MeshStandardMaterial({ color: "#5a3119", roughness: 0.78 });
+  const brew = new THREE.MeshStandardMaterial({ color: "#3a1906", roughness: 0.14, envMapIntensity: 0.3 });
   const body = lathe(
     [
       [0, 0],
-      [0.062, 0],
-      [0.068, 0.005],
-      [0.069, 0.011],
-      [0.068, 0.018],
-      [0.05, 0.103],
-      [0.043, 0.111],
-      [0.04, 0.114],
-      [0, 0.114],
+      [0.03, 0.002],
+      [0.055, 0.012],
+      [0.066, 0.032],
+      [0.066, 0.05],
+      [0.058, 0.072],
+      [0.04, 0.092],
+      [0.02, 0.108],
+      [0.022, 0.116],
+      [0.05, 0.17],
+      [0.058, 0.192],
+      [0.061, 0.198],
     ],
-    graphite,
+    glass,
   );
-  const lid = lathe(
+  body.castShadow = false;
+  body.renderOrder = 2;
+  const liquid = lathe(
     [
-      [0, 0.114],
-      [0.044, 0.114],
-      [0.044, 0.117],
-      [0.013, 0.12],
-      [0.009, 0.13],
-      [0, 0.13],
+      [0, 0.004],
+      [0.03, 0.005],
+      [0.052, 0.014],
+      [0.061, 0.032],
+      [0.061, 0.05],
+      [0.055, 0.06],
+      [0, 0.06],
     ],
-    copper,
+    brew,
   );
-  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.007, 12, 48, Math.PI), graphite);
-  handle.position.set(0.047, 0.063, 0);
-  handle.rotation.z = -Math.PI / 2;
-  const spout = new THREE.CatmullRomCurve3([V(-0.056, 0.024, 0), V(-0.09, 0.042, 0), V(-0.106, 0.105, 0), V(-0.122, 0.134, 0), V(-0.142, 0.135, 0)]);
-  const neck = new THREE.Mesh(new THREE.TubeGeometry(spout, 64, 0.0055, 20), graphite);
-  const lip = new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(spout.getPoint(0.95), spout.getPoint(1)), 2, 0.0058, 24), copper);
-  const mouth = new THREE.Mesh(new THREE.CircleGeometry(0.0056, 24), graphite);
-  mouth.position.copy(spout.getPoint(1));
-  mouth.quaternion.setFromUnitVectors(V(0, 0, 1), spout.getTangent(1));
-  kettle.add(body, lid, handle, neck, lip, mouth);
-  return { kettle, tip: mouth.position };
+  const collar = lathe(
+    [
+      [0.04, 0.078],
+      [0.0225, 0.107],
+      [0.0235, 0.113],
+      [0.043, 0.142],
+    ],
+    wood,
+  );
+  const tie = new THREE.Mesh(new THREE.TorusGeometry(0.0238, 0.0017, 8, 48), leather);
+  tie.rotation.x = Math.PI / 2;
+  tie.position.y = 0.11;
+  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.0012, 0.0012, 0.014, 8), leather);
+  cord.position.set(0.012, 0.103, 0.021);
+  const bead = new THREE.Mesh(new THREE.SphereGeometry(0.0046, 16, 12), wood);
+  bead.position.set(0.012, 0.094, 0.022);
+  const rimCurve = new THREE.CatmullRomCurve3([V(-0.05, 0.172, 0), V(-0.058, 0.188, 0), V(-0.064, 0.199, 0)]);
+  const channel = new THREE.Mesh(new THREE.TubeGeometry(rimCurve, 12, 0.0042, 12), glass);
+  channel.renderOrder = 2;
+  const mouth = new THREE.Object3D();
+  mouth.position.set(-0.065, 0.2, 0);
+  chemex.add(liquid, body, collar, tie, cord, bead, channel, mouth);
+  // A 6-cup Chemex dwarfs the mug, so it is shown a little smaller.
+  const size = 0.78;
+  chemex.scale.setScalar(size);
+  return { kettle: chemex, tip: mouth.position.clone().multiplyScalar(size), liquid };
 }
 
 // The crema, wake and reflections use the same impact point as the falling jet.
@@ -232,7 +278,7 @@ function makeSteam(phase: number) {
 }
 
 export function createIntro(scene: THREE.Scene, cup: THREE.Group, low: boolean) {
-  const { kettle, tip } = makeKettle();
+  const { kettle, tip, liquid } = makeChemex();
   const coffee = makeCoffee();
   const steam = [0, 2.1, 4.2].map(makeSteam);
   const key = new THREE.PointLight("#ffb45f", 0, 0.52, 1.65);
@@ -280,7 +326,8 @@ export function createIntro(scene: THREE.Scene, cup: THREE.Group, low: boolean) 
     const enter = ease(0.62, 1.6, t) * (1 - ease(4.29, 5.24, t));
     const tilt = ease(1.13, 1.72, t) * (1 - ease(4.08, 4.54, t));
     kettle.visible = enter > 0;
-    kettle.rotation.z = 0.68 * tilt - 0.05;
+    kettle.rotation.z = 1.02 * tilt - 0.05;
+    liquid.scale.y = 1 - 0.62 * ease(1.6, 4.2, t);
     head.set(0.012 + 0.006 * Math.sin(t * 4), 0.151 + 0.012 * Math.sin(t * 2), 0.004 * Math.cos(t * 3));
     head.x += 0.25 * (1 - enter);
     head.y += 0.15 * (1 - enter);

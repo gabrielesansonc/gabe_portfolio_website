@@ -1568,7 +1568,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   }
 
   // Build every shader and upload every texture now, including the parts that
-  // start hidden (the kettle, the about card, the project cards), so nothing
+  // start hidden (the Chemex, the about card, the project cards), so nothing
   // stalls the first time it comes into view.
   intro.showAll(true);
   const hidden: THREE.Object3D[] = [];
