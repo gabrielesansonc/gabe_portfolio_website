@@ -1055,8 +1055,6 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     composer.addPass(lens);
     const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.2, 0.35, 1.5);
     // The glow is soft anyway: blur it at half the usual size, a quarter of the pixels.
-    const bloomSize = bloom.setSize.bind(bloom);
-    bloom.setSize = (w: number, h: number) => bloomSize(Math.max(2, Math.round(w / 2)), Math.max(2, Math.round(h / 2)));
     composer.addPass(bloom);
     // Vignette folded into the final pass: one full-screen draw fewer per frame.
     const out = new OutputPass();
@@ -1328,42 +1326,15 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   let lastShadow = -Infinity;
   let wasScrolling = false;
 
-  // ---------- Adaptive resolution ----------
-  // Render fewer pixels when frames run late and take them back when there is
-  // headroom, so motion stays smooth on any screen. Only frames that run back
-  // to back (travel and the opening) are measured; the idle loop is throttled.
+  // ---------- Resolution ----------
+  // Fixed at the device's sharpness (capped for very large screens), so text
+  // on the screens and cards always stays crisp.
   let baseDpr = 1;
-  let quality = 1;
-  let ceiling = 1;
-  let frameEma = 0;
-  let samples = 0;
-  let lastAdapt = 0;
-  let lastSample = -1;
   function applySize() {
-    const dpr = baseDpr * quality;
-    renderer.setPixelRatio(dpr);
+    renderer.setPixelRatio(baseDpr);
     renderer.setSize(vw, vh, false);
-    composer?.setPixelRatio(dpr);
+    composer?.setPixelRatio(baseDpr);
     composer?.setSize(vw, vh);
-  }
-  function adapt(now: number, measuring: boolean) {
-    const gap = now - lastSample;
-    lastSample = now;
-    if (!measuring || gap <= 0 || gap > 0.5 || document.hidden) return;
-    frameEma = samples ? frameEma + (gap - frameEma) * 0.08 : gap;
-    samples++;
-    if (samples < 40 || now - lastAdapt < 1.2) return;
-    // Never below three device pixels for every four CSS pixels.
-    const floor = Math.min(1, 0.75 / baseDpr);
-    if (frameEma > 1 / 46 && quality > floor + 0.01) {
-      ceiling = quality * 0.97;
-      quality = Math.max(floor, quality * 0.8);
-    } else if (frameEma < 1 / 57 && samples > 150 && quality < ceiling - 0.01) {
-      quality = Math.min(ceiling, quality * 1.12);
-    } else return;
-    lastAdapt = now;
-    samples = 0;
-    applySize();
   }
   const smooth01 = (a: number, b: number, v: number) => {
     const x = Math.min(1, Math.max(0, (v - a) / (b - a)));
@@ -1584,7 +1555,6 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       }
     }
     wasScrolling = f.scrolling;
-    adapt(f.time, f.scrolling || introT < INTRO_LEN);
     if (composer && lens) {
       lens.enabled = introT < 7.6;
       if (lens.enabled) {
@@ -1644,7 +1614,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       vw = Math.max(1, w);
       vh = Math.max(1, h);
       regions = rs;
-      baseDpr = Math.min(window.devicePixelRatio || 1, low ? 1.5 : 2, Math.sqrt((low ? 1800000 : 3000000) / (vw * vh)));
+      baseDpr = Math.min(window.devicePixelRatio || 1, low ? 1.5 : 2, Math.sqrt((low ? 1800000 : 3500000) / (vw * vh)));
       applySize();
       camera.aspect = vw / vh;
       camera.fov = baseFov = fovFor(vw, vh);
