@@ -259,8 +259,11 @@ export function createIntro(scene: THREE.Scene, cup: THREE.Group, low: boolean) 
   const matrix = new THREE.Matrix4();
   const transient = new THREE.Group();
   transient.position.copy(home);
-  transient.add(kettle, stream, drops, key);
-  scene.add(transient, coffee, ...steam);
+  transient.add(kettle, stream, drops);
+  // The warm light stays in the scene at zero brightness after the opening.
+  // Removing it would change the light count and rebuild every shader at the reveal.
+  key.position.add(home);
+  scene.add(transient, key, coffee, ...steam);
   let level = 0.058;
   const end = V(0, 0, 0);
   const head = V(0, 0, 0);
@@ -335,7 +338,10 @@ export function createIntro(scene: THREE.Scene, cup: THREE.Group, low: boolean) 
     if (on) {
       key.intensity = 0.097 * ease(0, 1, t) * (1 - reveal);
       pour(t);
-    } else uniforms.flow.value = 0;
+    } else {
+      key.intensity = 0;
+      uniforms.flow.value = 0;
+    }
     out.blend = reveal;
     out.dark = 0.86 * (1 - ease(0, 1, t));
     out.neon = ease(6.4, 7.55, t);

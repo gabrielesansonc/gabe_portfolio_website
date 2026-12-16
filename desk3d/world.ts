@@ -7,7 +7,6 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { VignetteShader } from "three/examples/jsm/shaders/VignetteShader.js";
 import { focusPass } from "./focus";
 import { createIntro, makeMug } from "./intro";
 import { INTRO_LEN } from "../src/desk/timing";
@@ -233,7 +232,17 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   const projects = (items: PhoneItem[]) => Promise.all(items.map((it) => loadImg(it.image)));
   const images = Promise.all([projects(opts.content.phone), projects(opts.content.ball)]);
   const logos = Promise.all(opts.content.education.map((d) => (d.logo ? loadImg(`/desk/logo-${d.logo}.webp`) : null)));
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: "high-performance" });
+  // With post effects on, the composer's own buffer does the anti-aliasing, so
+  // the canvas skips multisampling it would never use.
+  const floatOk = !low && (() => {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    const ok = !!gl?.getExtension("EXT_color_buffer_float");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return ok;
+  })();
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !floatOk, powerPreference: "high-performance" });
+  // Reading shader logs stalls the GPU until each program links. Only do it when debugging.
+  renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has("debug");
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping;
   const baseExposure = 0.92;
@@ -1032,7 +1041,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   // ---------- Post: soft bloom, vignette, anti-aliasing ----------
   let composer: EffectComposer | null = null;
   let lens: ShaderPass | null = null;
-  if (!low && renderer.extensions.has("EXT_color_buffer_float")) {
+  if (floatOk && renderer.extensions.has("EXT_color_buffer_float")) {
     composer = new EffectComposer(
       renderer,
       new THREE.WebGLRenderTarget(1, 1, {
@@ -1045,12 +1054,21 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     lens = focusPass(camera);
     composer.addPass(lens);
     const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.2, 0.35, 1.5);
+    // The glow is soft anyway: blur it at half the usual size, a quarter of the pixels.
+    const bloomSize = bloom.setSize.bind(bloom);
+    bloom.setSize = (w: number, h: number) => bloomSize(Math.max(2, Math.round(w / 2)), Math.max(2, Math.round(h / 2)));
     composer.addPass(bloom);
-    const vig = new ShaderPass(VignetteShader);
-    vig.uniforms.offset.value = 0.81;
-    vig.uniforms.darkness.value = 1.0;
-    composer.addPass(vig);
-    composer.addPass(new OutputPass());
+    // Vignette folded into the final pass: one full-screen draw fewer per frame.
+    const out = new OutputPass();
+    const head = "gl_FragColor = texture2D( tDiffuse, vUv );";
+    const fs = out.material.fragmentShader;
+    if (fs.includes(head)) {
+      out.material.fragmentShader = fs.replace(
+        head,
+        head + "\n\t\t\tvec2 vgUv = ( vUv - vec2( 0.5 ) ) * 0.81;\n\t\t\tgl_FragColor.rgb = mix( gl_FragColor.rgb, vec3( 0.0 ), dot( vgUv, vgUv ) );",
+      );
+    }
+    composer.addPass(out);
   }
 
   // ---------- Camera shots ----------
@@ -1308,6 +1326,45 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   let baseFov = 36;
   let editorClock = 0;
   let lastShadow = -Infinity;
+  let wasScrolling = false;
+
+  // ---------- Adaptive resolution ----------
+  // Render fewer pixels when frames run late and take them back when there is
+  // headroom, so motion stays smooth on any screen. Only frames that run back
+  // to back (travel and the opening) are measured; the idle loop is throttled.
+  let baseDpr = 1;
+  let quality = 1;
+  let ceiling = 1;
+  let frameEma = 0;
+  let samples = 0;
+  let lastAdapt = 0;
+  let lastSample = -1;
+  function applySize() {
+    const dpr = baseDpr * quality;
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(vw, vh, false);
+    composer?.setPixelRatio(dpr);
+    composer?.setSize(vw, vh);
+  }
+  function adapt(now: number, measuring: boolean) {
+    const gap = now - lastSample;
+    lastSample = now;
+    if (!measuring || gap <= 0 || gap > 0.5 || document.hidden) return;
+    frameEma = samples ? frameEma + (gap - frameEma) * 0.08 : gap;
+    samples++;
+    if (samples < 40 || now - lastAdapt < 1.2) return;
+    // Never below three device pixels for every four CSS pixels.
+    const floor = Math.min(1, 0.75 / baseDpr);
+    if (frameEma > 1 / 46 && quality > floor + 0.01) {
+      ceiling = quality * 0.97;
+      quality = Math.max(floor, quality * 0.8);
+    } else if (frameEma < 1 / 57 && samples > 150 && quality < ceiling - 0.01) {
+      quality = Math.min(ceiling, quality * 1.12);
+    } else return;
+    lastAdapt = now;
+    samples = 0;
+    applySize();
+  }
   const smooth01 = (a: number, b: number, v: number) => {
     const x = Math.min(1, Math.max(0, (v - a) / (b - a)));
     return x * x * (3 - 2 * x);
@@ -1515,15 +1572,19 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       screenFill.intensity = fillBase * (0.25 + 0.75 * ir.screens);
     } else screenFill.intensity = fillBase;
 
-    // The directional light is fixed in world space. Reuse its depth map
-    // during travel, refreshing for moving props and immediately on arrival.
+    // The directional light is fixed in world space and the props barely move,
+    // so the shadow map is redrawn a few times a second. It follows every frame
+    // during the opening, on arrival and while the plant shakes.
     if (!low) {
-      renderer.shadowMap.autoUpdate = !f.scrolling;
-      if (!f.scrolling || f.time - lastShadow >= 1 / 12) {
+      renderer.shadowMap.autoUpdate = false;
+      const busy = introT < INTRO_LEN || arriveClock < 1.4 || rustle > 0.02 || (wasScrolling && !f.scrolling);
+      if (busy || f.time - lastShadow >= 1 / 12) {
         renderer.shadowMap.needsUpdate = true;
         lastShadow = f.time;
       }
     }
+    wasScrolling = f.scrolling;
+    adapt(f.time, f.scrolling || introT < INTRO_LEN);
     if (composer && lens) {
       lens.enabled = introT < 7.6;
       if (lens.enabled) {
@@ -1536,9 +1597,46 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     } else renderer.render(scene, camera);
   }
 
-  // Build the intro's shaders now, so the kettle doesn't stutter when it appears.
+  // Build every shader and upload every texture now, including the parts that
+  // start hidden (the kettle, the about card, the project cards), so nothing
+  // stalls the first time it comes into view.
   intro.showAll(true);
+  const hidden: THREE.Object3D[] = [];
+  scene.traverse((o) => {
+    // Lights stay as they are: the shaders are built for the lights in play.
+    if (!o.visible && !(o as THREE.Light).isLight) {
+      hidden.push(o);
+      o.visible = true;
+    }
+  });
+  // Compile against the buffer the scene really draws into. With post effects
+  // on that is the composer's, which changes the tone mapping and colour
+  // variant of every shader.
+  if (composer) renderer.setRenderTarget(composer.renderTarget1);
   await renderer.compileAsync(scene, camera);
+  renderer.setRenderTarget(null);
+  const seen = new Set<THREE.Texture>();
+  scene.traverse((o) => {
+    const mats = (o as THREE.Mesh).material;
+    if (!mats) return;
+    for (const m of Array.isArray(mats) ? mats : [mats]) {
+      for (const v of Object.values(m)) {
+        if (v instanceof THREE.Texture && !seen.has(v) && !(v instanceof THREE.CubeTexture)) {
+          seen.add(v);
+          if (v.image) renderer.initTexture(v);
+        }
+      }
+      const u = (m as THREE.ShaderMaterial).uniforms;
+      if (u) for (const k in u) {
+        const v = u[k].value;
+        if (v instanceof THREE.Texture && !seen.has(v) && v.image) {
+          seen.add(v);
+          renderer.initTexture(v);
+        }
+      }
+    }
+  });
+  for (const o of hidden) o.visible = false;
   intro.showAll(false);
 
   return {
@@ -1546,11 +1644,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       vw = Math.max(1, w);
       vh = Math.max(1, h);
       regions = rs;
-      const dpr = Math.min(window.devicePixelRatio || 1, low ? 1.5 : 2, Math.sqrt((low ? 1800000 : 3500000) / (vw * vh)));
-      renderer.setPixelRatio(dpr);
-      renderer.setSize(vw, vh, false);
-      composer?.setPixelRatio(dpr);
-      composer?.setSize(vw, vh);
+      baseDpr = Math.min(window.devicePixelRatio || 1, low ? 1.5 : 2, Math.sqrt((low ? 1800000 : 3000000) / (vw * vh)));
+      applySize();
       camera.aspect = vw / vh;
       camera.fov = baseFov = fovFor(vw, vh);
       camera.updateProjectionMatrix();

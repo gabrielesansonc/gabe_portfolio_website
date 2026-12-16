@@ -1,4 +1,6 @@
 ---
+// Static page: served straight from the CDN, with no server function per visit.
+export const prerender = true;
 import { SITE_CONFIG, SITE_CONTENT } from "@config";
 import DeskLayout from "@layouts/DeskLayout.astro";
 import { renderDesk } from "../desk/render";
