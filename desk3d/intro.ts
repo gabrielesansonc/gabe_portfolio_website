@@ -115,34 +115,30 @@ export function makeMug() {
 // still holding the brew in its lower bulb. It pours from the channel in the rim.
 function makeChemex() {
   const chemex = new THREE.Group();
+  // Real clear glass: light passes through and bends (transmission with a
+  // thin wall), the edges catch the room and the highlights stay sharp.
   const glass = new THREE.MeshPhysicalMaterial({
-    color: "#f2fbf9",
-    roughness: 0.04,
+    color: "#ffffff",
     metalness: 0,
-    transparent: true,
-    opacity: 0.07,
-    clearcoat: 0.5,
-    clearcoatRoughness: 0.03,
-    envMapIntensity: 1.1,
-    depthWrite: false,
+    roughness: 0.03,
+    transmission: 1,
+    thickness: 0.006,
+    ior: 1.47,
+    attenuationColor: new THREE.Color("#e6f4ef"),
+    attenuationDistance: 0.12,
+    specularIntensity: 1,
+    clearcoat: 1,
+    clearcoatRoughness: 0.02,
+    envMapIntensity: 4,
   });
-  // Glass reads by its edges: more opaque where the surface turns away.
-  glass.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <opaque_fragment>",
-      `#include <opaque_fragment>
-      float rim = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.5);
-      gl_FragColor.rgb += vec3(0.16, 0.2, 0.2) * rim;
-      gl_FragColor.a = clamp(gl_FragColor.a + 0.62 * rim, 0.0, 0.8);`,
-    );
-  };
-  glass.customProgramCacheKey = () => "chemex-glass";
   const wood = new THREE.MeshStandardMaterial({ color: "#7a4520", roughness: 0.7, side: THREE.DoubleSide });
   const leather = new THREE.MeshStandardMaterial({ color: "#5a3119", roughness: 0.78 });
   const brew = new THREE.MeshStandardMaterial({ color: "#3a1906", roughness: 0.14, envMapIntensity: 0.3 });
-  const body = lathe(
+  // Smooth outer silhouette, then the same curve 2.5 mm inside, so the wall
+  // has real thickness and its edges read as glass.
+  const outline = new THREE.SplineCurve(
     [
-      [0, 0],
+      [0.0, 0.0],
       [0.03, 0.002],
       [0.055, 0.012],
       [0.066, 0.032],
@@ -154,11 +150,16 @@ function makeChemex() {
       [0.05, 0.17],
       [0.058, 0.192],
       [0.061, 0.198],
-    ],
-    glass,
-  );
+    ].map(([x, y]) => new THREE.Vector2(x, y)),
+  ).getPoints(90);
+  const wall = 0.0025;
+  const inner = outline
+    .slice(1)
+    .map((pt) => new THREE.Vector2(Math.max(0, pt.x - wall), Math.max(wall, pt.y)))
+    .reverse();
+  const shell = [...outline, ...inner, new THREE.Vector2(0, wall)].map((v) => [v.x, v.y]);
+  const body = lathe(shell, glass);
   body.castShadow = false;
-  body.renderOrder = 2;
   const liquid = lathe(
     [
       [0, 0.004],
@@ -189,7 +190,6 @@ function makeChemex() {
   bead.position.set(0.012, 0.094, 0.022);
   const rimCurve = new THREE.CatmullRomCurve3([V(-0.05, 0.172, 0), V(-0.058, 0.188, 0), V(-0.064, 0.199, 0)]);
   const channel = new THREE.Mesh(new THREE.TubeGeometry(rimCurve, 12, 0.0042, 12), glass);
-  channel.renderOrder = 2;
   const mouth = new THREE.Object3D();
   mouth.position.set(-0.065, 0.2, 0);
   chemex.add(liquid, body, collar, tie, cord, bead, channel, mouth);
