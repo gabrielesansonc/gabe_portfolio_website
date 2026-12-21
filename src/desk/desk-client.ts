@@ -138,7 +138,12 @@ function init() {
   let wakeUntil = 0;
   const nav = root.querySelector<HTMLElement>(".desk-nav")!;
   const enter = root.querySelector<HTMLButtonElement>(".desk-enter")!;
-  const soundtrack = new Audio("/desk/coffee.mp3");
+  // Download the soundtrack while Three.js and the textures load, so playback
+  // never waits on the network partway through the pour.
+  const soundtrack = new Audio();
+  soundtrack.preload = "auto";
+  soundtrack.src = "/desk/coffee.mp3";
+  soundtrack.load();
   const baking = import.meta.env.DEV && import.meta.env.PUBLIC_DESK_BAKE === "1";
   let introOn = false;
   let firstFrame = false;
@@ -568,6 +573,19 @@ function init() {
       );
       lastStep.fill(-1);
       layout();
+      if (!baking) {
+        // Pay the remaining first-use GPU costs behind the loader, then give
+        // the GPU two frames to finish before the clock starts.
+        w.warm();
+        const frame = () => new Promise((r) => requestAnimationFrame(r));
+        const audioReady = new Promise<void>((r) => {
+          if (soundtrack.readyState >= 4 || soundtrack.error) return r();
+          soundtrack.addEventListener("canplaythrough", () => r(), { once: true });
+          soundtrack.addEventListener("error", () => r(), { once: true });
+          setTimeout(r, 2500);
+        });
+        await Promise.all([frame().then(frame), audioReady]);
+      }
       if (baking) goHash(false);
       else startIntro();
       root.classList.add("is-3d");

@@ -1425,7 +1425,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     }
     pMat.uniforms.uScroll.value = (time * 0.012) % 1;
     cMat.uniforms.uScroll.value = (time * 0.009 + 0.3) % 1;
-    if (!f.scrolling && time - editorClock > 1 && mixNow < 0.99 && (f.ia === 0 || f.ib === xpIdx || f.ib === sceneIds.length - 1)) {
+    // Not during the opening: a full-canvas repaint and upload each second shows as a hitch.
+    if (introT >= INTRO_LEN && !f.scrolling && time - editorClock > 1 && mixNow < 0.99 && (f.ia === 0 || f.ib === xpIdx || f.ib === sceneIds.length - 1)) {
       editorClock = time;
       paintEditor(chromeC.g, chromeC.c.width, chromeC.c.height, BRAND.blue, time);
       chromeTex.needsUpdate = true;
@@ -1645,6 +1646,30 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       if (id === "finance" && step !== phoneStep) {
         phoneStep = step;
         paintPhoneNow();
+      }
+    },
+    /**
+     * Draw one throwaway frame at the real canvas size with everything shown,
+     * behind the loader. That builds the shadow-map and post-processing shaders
+     * and allocates the full-size buffers, which compileAsync doesn't cover, so
+     * none of it lands as a dropped frame during the opening.
+     */
+    warm() {
+      const restore: [THREE.Object3D, boolean, boolean][] = [];
+      scene.traverse((o) => {
+        restore.push([o, o.visible, o.frustumCulled]);
+        if (!(o as THREE.Light).isLight) o.visible = true;
+        o.frustumCulled = false;
+      });
+      if (!low) renderer.shadowMap.needsUpdate = true;
+      if (composer && lens) {
+        lens.enabled = true;
+        lens.uniforms.depthMap.value = composer.readBuffer.depthTexture;
+        composer.render(0);
+      } else renderer.render(scene, camera);
+      for (const [o, v, c] of restore) {
+        o.visible = v;
+        o.frustumCulled = c;
       }
     },
     hover,
