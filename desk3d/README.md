@@ -9,11 +9,17 @@ autoplay show “Enter portfolio” first. Click the mug to replay the opening.
 `?lite` skips the postprocessing and live shadows. `?read` opens the HTML
 portfolio without downloading Three.js.
 
-## The hidden cork board
+## The cork board
 
-Every project is pinned to a cork board on the side wall. Scroll on past the
-contact stop, tap the notebook on the desk, or open `/#more`. The cards come
-from `moreProjects` and `projects` in `src/config/index.ts`: add one there and it gets pinned.
+"Everything I have built" is a stop between the phone and the diplomas. Its
+cards come from `moreProjects` and `projects` in `src/config/index.ts`: add one
+there and it gets pinned. `tag` is the short label on the small phone cards.
+
+The cards are ordinary HTML. `src/desk/paint.ts` copies them, exactly as laid
+out for the current screen, onto the 3D board, and the camera lands square to it
+at one CSS pixel per pixel. The live HTML then takes over in the same place. If
+you change how a card looks in `desk.css`, check that `paint.ts` still draws it
+the same way. On phones, `src/desk/cards.ts` lets you pick a card up.
 
 ## Optional asset generation
 

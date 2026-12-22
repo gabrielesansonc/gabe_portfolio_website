@@ -10,6 +10,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { focusPass } from "./focus";
 import { createIntro, makeMug } from "./intro";
 import { INTRO_LEN } from "../src/desk/timing";
+import type { Painted } from "../src/desk/paint";
 import { ballTex, canvasTex, floorTex, glowTex, neonTex, plaster, rnd, woodTop } from "./textures";
 import {
   codeColumn,
@@ -54,8 +55,16 @@ export interface Frame {
   scrolling: boolean;
   /** Seconds into the opening coffee shot; missing or >= INTRO_LEN when it's over. */
   intro?: number;
-  /** How far the camera has turned to the cork board on the side wall (0 to 1). */
-  board?: number;
+  /** How far down the cork board the visitor has scrolled, in CSS pixels. */
+  boardScroll: number;
+  /** A direct flight from the pose saved by takeOff() to this frame's own pose (0 to 1). */
+  flight?: number;
+}
+/** The cork board as the page laid it out, in CSS pixels. */
+export interface BoardLayout {
+  w: number;
+  h: number;
+  papers: Painted[];
 }
 type Shot = {
   focus: THREE.Vector3;
@@ -1000,41 +1009,89 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   scene.add(picLight, picLight.target);
 
   // ---------- Cork board on the side wall ----------
-  // Out of sight from every stop. The camera only turns to it when the visitor
-  // scrolls on past the end; the readable cards are HTML laid over it.
-  const BOARD = { x: -1.87, y: 1.42, z: 2, w: 2.3, h: 1.4 };
+  // Built from the page's own cards (see src/desk/paint.ts): same places, same
+  // sizes, same words. The camera lands exactly square to it, one CSS pixel to
+  // one CSS pixel, so the live HTML can take over without anything moving.
+  const BOARD = { x: -1.87, top: 2.72, z: 1.95, maxW: 3.6, maxH: 2.4 };
   const corkTex = await cork;
   if (corkTex) {
     corkTex.colorSpace = THREE.SRGBColorSpace;
     corkTex.wrapS = corkTex.wrapT = THREE.RepeatWrapping;
-    corkTex.repeat.set(4, (4 * BOARD.h) / BOARD.w);
     corkTex.anisotropy = 8;
   }
   const board = new THREE.Group();
-  board.position.set(BOARD.x, BOARD.y, BOARD.z);
+  board.position.set(BOARD.x, BOARD.top, BOARD.z);
   board.rotation.y = Math.PI / 2;
-  // Unlit, so it matches the HTML cork it fades into.
-  const flat = (color: string, map: THREE.Texture | null = null) => new THREE.MeshBasicMaterial({ color, map, toneMapped: false });
-  board.add(new THREE.Mesh(new THREE.PlaneGeometry(BOARD.w, BOARD.h), flat(corkTex ? "#ffffff" : "#c49462", corkTex)));
-  const boardWood = flat("#5a3a22");
-  for (const sign of [-1, 1]) {
-    board.add(box(BOARD.w + 0.1, 0.05, 0.04, boardWood, V(0, sign * (BOARD.h / 2 + 0.02), 0.01)));
-    board.add(box(0.05, BOARD.h + 0.09, 0.04, boardWood, V(sign * (BOARD.w / 2 + 0.02), 0, 0.01)));
-  }
-  const paper = flat("#fbf8f1");
-  const pins = [BRAND.blue, BRAND.orange, BRAND.yellow, BRAND.lime].map((c) => flat(c));
-  for (let i = 0; i < 8; i++) {
-    const note = new THREE.Group();
-    note.position.set(((i % 4) - 1.5) * 0.42, i < 4 ? 0.27 : -0.27, 0.004);
-    note.rotation.z = Math.sin(i * 5.3) * 0.035;
-    note.add(new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.46), paper));
-    const pin = new THREE.Mesh(new THREE.SphereGeometry(0.011, 14, 10), pins[i % 4]);
-    pin.position.set(0, 0.21, 0.008);
-    note.add(pin);
-    board.add(note);
-  }
   board.visible = false;
   scene.add(board);
+  // Unlit, so the colours match the page. Dimmed on the way in, like the room.
+  const flat = (color: string, map: THREE.Texture | null = null) => new THREE.MeshBasicMaterial({ color, map, toneMapped: false, fog: false });
+  const corkMat = flat(corkTex ? "#ffffff" : "#c49462", corkTex);
+  const corkColor = corkMat.color.clone();
+  const boardWood = std("#6b452a", 0.6);
+  let boardScale = 0.001; // metres per CSS pixel
+  let papers: { hinge: THREE.Group; mat: THREE.MeshBasicMaterial }[] = [];
+  function buildBoard(l: BoardLayout) {
+    board.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+    });
+    for (const q of papers) {
+      q.mat.map?.dispose();
+      q.mat.dispose();
+    }
+    board.clear();
+    const k = (boardScale = Math.min(BOARD.maxW / l.w, BOARD.maxH / l.h));
+    const w = l.w * k;
+    const h = l.h * k;
+    // Near the corner whatever its width, so it's in view early in the turn.
+    BOARD.z = 0.9 + w / 2;
+    board.position.z = BOARD.z;
+    // The page tiles its cork every 420px from the top left corner.
+    if (corkTex) {
+      corkTex.repeat.set(l.w / 420, l.h / 420);
+      corkTex.offset.set(0, 1 - l.h / 420);
+    }
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), corkMat);
+    back.position.y = -h / 2;
+    board.add(back);
+    for (const sign of [-1, 1]) {
+      board.add(box(w + 0.09, 0.045, 0.045, boardWood, V(0, -h / 2 + sign * (h / 2 + 0.0225), 0.01)));
+      board.add(box(0.045, h, 0.045, boardWood, V(sign * (w / 2 + 0.0225), -h / 2, 0.01)));
+    }
+    papers = l.papers.map((c, i) => {
+      const map = new THREE.CanvasTexture(c.canvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 8;
+      const mat = flat("#ffffff", map);
+      mat.transparent = true;
+      mat.depthWrite = false;
+      // The tilt turns about the middle of the card, the flutter hangs from the pin.
+      const turn = new THREE.Group();
+      turn.position.set((c.x - l.w / 2) * k, -c.y * k, 0.0006);
+      turn.rotation.z = -c.tilt;
+      const hinge = new THREE.Group();
+      hinge.position.y = (c.h / 2) * k;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(c.w * k, c.h * k), mat);
+      m.position.y = -(c.h / 2) * k;
+      m.renderOrder = 1 + i;
+      hinge.add(m);
+      turn.add(hinge);
+      board.add(turn);
+      renderer.initTexture(map);
+      return { hinge, mat };
+    });
+  }
+  /** `near` is 1 when the camera is square to the board: flat paper, true colours. */
+  function moveBoard(near: number, time: number) {
+    const lift = 1 - near;
+    const lit = 0.62 + 0.38 * near;
+    corkMat.color.copy(corkColor).multiplyScalar(lit);
+    papers.forEach((q, i) => {
+      q.hinge.rotation.x = -lift * (0.13 + 0.08 * Math.sin(time * 2.6 + i * 1.9));
+      q.mat.color.setScalar(lit);
+    });
+  }
 
   // ---------- Dust in the light ----------
   let dust: THREE.Points | null = null;
@@ -1084,6 +1141,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   // ---------- Post: soft bloom, vignette, anti-aliasing ----------
   let composer: EffectComposer | null = null;
   let lens: ShaderPass | null = null;
+  const plain = { value: 0 };
   if (floatOk && renderer.extensions.has("EXT_color_buffer_float")) {
     composer = new EffectComposer(
       renderer,
@@ -1103,11 +1161,18 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     const out = new OutputPass();
     const head = "gl_FragColor = texture2D( tDiffuse, vUv );";
     const fs = out.material.fragmentShader;
-    if (fs.includes(head)) {
-      out.material.fragmentShader = fs.replace(
-        head,
-        head + "\n\t\t\tvec2 vgUv = ( vUv - vec2( 0.5 ) ) * 0.81;\n\t\t\tgl_FragColor.rgb = mix( gl_FragColor.rgb, vec3( 0.0 ), dot( vgUv, vgUv ) );",
-      );
+    const toned = "gl_FragColor.rgb = NeutralToneMapping( gl_FragColor.rgb );";
+    if (fs.includes(head) && fs.includes(toned)) {
+      // uPlain turns the grading off as the camera lands on the cork board, so
+      // the picture there has exactly the page's colours.
+      out.material.uniforms.uPlain = plain;
+      out.material.fragmentShader = fs
+        .replace("uniform sampler2D tDiffuse;", "uniform sampler2D tDiffuse;\n\t\tuniform float uPlain;")
+        .replace(
+          head,
+          head + "\n\t\t\tvec3 asIs = gl_FragColor.rgb;\n\t\t\tvec2 vgUv = ( vUv - vec2( 0.5 ) ) * 0.81;\n\t\t\tgl_FragColor.rgb = mix( gl_FragColor.rgb, vec3( 0.0 ), dot( vgUv, vgUv ) );",
+        )
+        .replace(toned, toned + "\n\t\t\t\tgl_FragColor.rgb = mix( gl_FragColor.rgb, asIs, uPlain );");
     }
     composer.addPass(out);
   }
@@ -1154,6 +1219,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       accent: BRAND.orange,
     },
     finance: { focus: phonePos, dir: V(0.057, 1, 0.24).normalize(), halfW: 0.041, halfH: 0.078, via: [V(-0.05, 0.75, 0.9)], accent: BRAND.yellow },
+    // Only the path in; boardPose() works out where the camera lands.
+    more: { focus: V(BOARD.x, 1.6, BOARD.z), dir: V(1, 0, 0), halfW: 1, halfH: 1, via: [V(0.12, 1.45, 1.35)], accent: BRAND.yellow },
     education: {
       focus: (diplomaSpots[0] ?? diplomaCenter).clone(),
       dir: V(0, 0, 1),
@@ -1192,6 +1259,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   const topDesk = shots.top;
   const topPhone: Shot = { ...topDesk, focus: V(0, 0.97, -0.12), halfW: 0.78, halfH: 0.7 };
   const topIdx = sceneIds.indexOf("top");
+  const boardIdx = sceneIds.indexOf("more");
   const aboutIdx = sceneIds.indexOf("about");
   const aboutDesk = shots.about;
   const aboutPhone: Shot = { ...aboutDesk, focus: V(0.63, TOP + 0.25, -0.16), halfW: aboutW * 0.5, halfH: 0.266 };
@@ -1213,8 +1281,22 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     return Math.min(68, Math.max(base, need));
   };
 
-  type Pose = { pos: THREE.Vector3; target: THREE.Vector3; ox: number; oy: number };
+  /** `quat` overrides `target`: wide turns look steadier as one rotation. */
+  type Pose = { pos: THREE.Vector3; target: THREE.Vector3; ox: number; oy: number; quat?: THREE.Quaternion };
+  const UP = V(0, 1, 0);
+  const lookM = new THREE.Matrix4();
+  const quatOf = (p: Pose) => p.quat ?? new THREE.Quaternion().setFromRotationMatrix(lookM.lookAt(p.pos, p.target, UP));
+
+  let boardScroll = 0;
+  /** Square to the board, at the distance where one CSS pixel covers one. */
+  function boardPose(): Pose {
+    const y = BOARD.top - (boardScroll + vh / 2) * boardScale;
+    const d = (vh * boardScale) / 2 / Math.tan(THREE.MathUtils.degToRad(baseFov / 2));
+    return { pos: V(BOARD.x + d, y, BOARD.z), target: V(BOARD.x, y, BOARD.z), ox: 0, oy: 0 };
+  }
+
   function poseFor(idx: number, time = 0): Pose {
+    if (idx === boardIdx) return boardPose();
     const s = shotList[idx];
     const r = regions[idx];
     const tanY = Math.tan(THREE.MathUtils.degToRad(baseFov / 2));
@@ -1229,6 +1311,14 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       ox: vw / 2 - (r.x + r.w / 2),
       oy: vh / 2 - (r.y + r.h / 2),
     };
+  }
+
+  /** Coming from the phone on the desk, look up at the board before turning, not down across the floor. */
+  function turnHead(a: Pose, b: Pose, lookUp: boolean, t: number): THREE.Quaternion {
+    if (!lookUp) return quatOf(a).slerp(quatOf(b), t);
+    const mid = new THREE.Quaternion().setFromRotationMatrix(lookM.lookAt(V(0.1, 1.5, 1.2), V(BOARD.x, 1.62, BOARD.z - 0.5), UP));
+    const first = quatOf(a).slerp(mid, t);
+    return first.slerp(mid.slerp(quatOf(b), t), t);
   }
 
   const curveCache = new Map<string, THREE.CatmullRomCurve3>();
@@ -1255,23 +1345,30 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       target: a.target.clone().lerp(b.target, tt),
       ox: THREE.MathUtils.lerp(a.ox, b.ox, tt),
       oy: THREE.MathUtils.lerp(a.oy, b.oy, tt),
+      quat: ia === boardIdx || ib === boardIdx ? turnHead(a, b, ib === boardIdx, tt) : undefined,
     };
   }
 
-  /** Swing from wherever the camera is round to the cork board. */
-  function turnToBoard(p: Pose, k: number) {
-    const tan = Math.tan(THREE.MathUtils.degToRad(baseFov / 2));
-    // Close enough that cork fills the window from edge to edge.
-    const d = Math.min(BOARD.h / 2 / tan, BOARD.w / 2 / (tan * camera.aspect)) * 0.96;
-    p.pos.lerp(V(BOARD.x + d, BOARD.y, BOARD.z), k);
-    p.target.lerp(V(BOARD.x, BOARD.y, BOARD.z), k);
-    p.ox *= 1 - k;
-    p.oy *= 1 - k;
+  // Menu taps fly straight there instead of racing through every stop between.
+  const from = { pos: V(0, 0, 0), quat: new THREE.Quaternion(), ox: 0, oy: 0, near: 0 };
+  function fly(p: Pose, k: number) {
+    const far = from.pos.distanceTo(p.pos);
+    p.quat = from.quat.clone().slerp(quatOf(p), k);
+    p.pos.lerpVectors(from.pos, p.pos, k);
+    // Back off into the room halfway, clear of the monitors and the plant.
+    const out = Math.sin(Math.PI * k);
+    p.pos.z += out * Math.min(0.55, far * 0.4);
+    p.pos.y += out * Math.min(0.12, far * 0.1);
+    p.ox = THREE.MathUtils.lerp(from.ox, p.ox, k);
+    p.oy = THREE.MathUtils.lerp(from.oy, p.oy, k);
   }
 
+  let lastPose: Pose | null = null;
   function applyPose(p: Pose) {
+    lastPose = p;
     camera.position.copy(p.pos);
-    camera.lookAt(p.target);
+    if (p.quat) camera.quaternion.copy(p.quat);
+    else camera.lookAt(p.target);
     camera.setViewOffset(vw, vh, p.ox, p.oy, vw, vh);
     camera.updateMatrixWorld();
   }
@@ -1401,10 +1498,15 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     const time = f.reduced ? 0 : f.time;
     const eduTarget = diplomaSpots[Math.min(eduStep, diplomaSpots.length - 1)];
     if (eduTarget) eduFocus.lerp(eduTarget, f.reduced ? 1 : 1 - Math.exp(-dt * 5));
+    boardScroll = f.boardScroll;
+    const flight = f.flight ?? 1;
     const p = travel(f.ia, f.ib, f.t, time);
+    // How square the camera is to the cork board: no sway once it's there.
+    const onBoard = f.ia === boardIdx ? 1 - f.t : f.ib === boardIdx ? f.t : 0;
+    const near = flight < 1 ? onBoard * flight + from.near * (1 - flight) : onBoard;
     if (!f.reduced) {
       const dist = p.pos.distanceTo(p.target);
-      const k2 = Math.min(1, dist / 1.6);
+      const k2 = Math.min(1, dist / 1.6) * (1 - onBoard);
       p.pos.x += (Math.sin(time * 0.37) * 0.006 + f.px * 0.03) * k2;
       p.pos.y += (Math.sin(time * 0.51) * 0.004 - f.py * 0.018) * k2;
     }
@@ -1420,9 +1522,11 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       p.ox *= ir.blend;
       p.oy *= ir.blend;
     }
-    board.visible = !!f.board;
-    if (f.board) turnToBoard(p, f.board);
-    const fovNow = baseFov + arc * 5 + ir.fov;
+    if (flight < 1) fly(p, flight);
+    board.visible = papers.length > 0 && near > 0;
+    if (board.visible) moveBoard(near, time);
+    plain.value = near;
+    const fovNow = baseFov + (arc + (flight < 1 ? Math.sin(Math.PI * flight) : 0)) * 5 + ir.fov;
     if (Math.abs(camera.fov - fovNow) > 0.01) {
       camera.fov = fovNow;
       camera.updateProjectionMatrix();
@@ -1430,7 +1534,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     applyPose(p);
 
     // Arrival: the thing you came to see reacts once.
-    const here = f.t === 0 ? sceneIds[f.ia] : "";
+    const landed = flight > 0.6;
+    const here = f.t === 0 && landed ? sceneIds[f.ia] : "";
     if (here !== arrivedAt) {
       arrivedAt = here;
       if (here && !f.reduced) arriveClock = 0;
@@ -1454,6 +1559,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     let mixT = 0;
     if (f.ia === xpIdx) mixT = f.t === 0 ? 1 : 1 - smooth01(0, 0.35, f.t);
     if (f.ib === xpIdx && f.ia !== xpIdx) mixT = smooth01(0.55, 0.95, f.t);
+    if (!landed) mixT = 0;
     const k3 = f.reduced ? 1 : 1 - Math.exp(-dt * 5);
     mixNow += (mixT - mixNow) * k3;
     for (const m of [pMat, cMat]) {
@@ -1492,6 +1598,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     let avT = 0;
     if (f.ia === aboutIdx) avT = f.t === 0 ? 1 : 1 - smooth01(0, 0.3, f.t);
     if (f.ib === aboutIdx && f.ia !== aboutIdx) avT = smooth01(0.6, 0.95, f.t);
+    if (!landed) avT = 0;
     aboutVis += (avT - aboutVis) * (f.reduced ? 1 : 1 - Math.exp(-dt * 6));
     aboutCard.visible = aboutVis > 0.01;
     if (aboutCard.visible) {
@@ -1505,6 +1612,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     let cvT = 0;
     if (f.ia === projIdx) cvT = f.t === 0 ? 1 : 1 - smooth01(0, 0.3, f.t);
     if (f.ib === projIdx && f.ia !== projIdx) cvT = smooth01(0.6, 0.95, f.t);
+    if (!landed) cvT = 0;
     cardsVis += (cvT - cardsVis) * (f.reduced ? 1 : 1 - Math.exp(-dt * 6));
     cardPos += (cardStep - cardPos) * (f.reduced ? 1 : 1 - Math.exp(-dt * 7));
     cards.visible = cardsVis > 0.01;
@@ -1693,6 +1801,16 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
         xpReady = true;
         paintXp();
       }
+    },
+    setBoard: buildBoard,
+    /** Remember where the camera is, as the start of a direct flight. */
+    takeOff() {
+      if (!lastPose) return;
+      from.pos.copy(lastPose.pos);
+      from.quat.copy(quatOf(lastPose));
+      from.ox = lastPose.ox;
+      from.oy = lastPose.oy;
+      from.near = plain.value;
     },
     /** Which sub-step a scene is on (job on the monitors, project on the phone). */
     setStep(id: string, step: number) {

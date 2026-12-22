@@ -7,6 +7,8 @@
   --muted: rgba(255, 255, 255, 0.65);
   --accent: #2b6af5;
   --accent-ink: #ffffff;
+  /* What an iPhone's toolbars can cover at the bottom of the stage. */
+  --under: 0px;
   --font-sans: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
   --font-display: "Gabarito Variable", "Gabarito", "Be Vietnam Pro", sans-serif;
 }
@@ -114,6 +116,18 @@ body {
   transform: scaleX(0);
 }
 
+@supports (height: 100svh) {
+  :root {
+    --under: calc(100lvh - 100svh);
+  }
+}
+.desk-probe {
+  position: absolute;
+  width: 0;
+  height: var(--under);
+  visibility: hidden;
+}
+
 /* ---------- Stage ---------- */
 .desk-js .desk-track {
   position: relative;
@@ -122,7 +136,7 @@ body {
   position: sticky;
   top: 0;
   height: 100vh;
-  height: 100svh;
+  height: 100lvh;
   overflow: hidden;
   overflow: clip;
   background: radial-gradient(120% 90% at 50% 35%, #1a2440 0%, #0b1020 60%, #060912 100%);
@@ -754,6 +768,7 @@ html:not(.desk-js) .desk-goat {
   .desk-nav nav {
     min-width: 0;
     overflow-x: auto;
+    overscroll-behavior-x: contain;
     scrollbar-width: none;
   }
   .desk-nav nav a {
@@ -776,7 +791,7 @@ html:not(.desk-js) .desk-goat {
     left: 10px;
     right: 10px;
     top: auto;
-    bottom: 10px;
+    bottom: calc(10px + var(--under));
     width: auto;
     max-height: 48%;
     padding: 18px;
@@ -796,7 +811,7 @@ html:not(.desk-js) .desk-goat {
     left: 10px;
     right: 10px;
     top: auto;
-    bottom: 10px;
+    bottom: calc(10px + var(--under));
     width: auto;
     padding: 22px 18px;
     transform: none;
@@ -903,7 +918,7 @@ html.desk-lock body {
   display: flex;
   gap: 8px;
   align-items: center;
-  bottom: max(16px, env(safe-area-inset-bottom));
+  bottom: calc(16px + var(--under));
   z-index: 8;
 }
 .desk-enter:not([hidden]) {
@@ -1054,7 +1069,7 @@ html:not(.desk-js) .desk-screen {
     white-space: nowrap;
   }
   .desk-js .desk-contact {
-    bottom: 70px;
+    bottom: calc(70px + var(--under));
   }
 }
 @media (min-width: 760px) and (min-aspect-ratio: 9/10) {
@@ -1112,16 +1127,12 @@ html:not(.desk-js) .desk-screen {
     justify-content: center;
   }
   .desk-js .desk-contact::before {
-    inset: -32vh -12vw -150px;
+    inset: -32vh -12vw calc(-150px - var(--under));
     background: linear-gradient(0deg, #08152b 25%, #08152be6 53%, transparent 100%);
   }
 }
 
-/* ---------- The hidden cork board ---------- */
-/* On html only: a second scroll container on body would unstick the stage. */
-html.desk-hold {
-  overflow: hidden;
-}
+/* ---------- The cork board ---------- */
 .desk-board {
   background: #c49462 url("/desk/cork.webp") 0 0 / 420px;
   color: #0a192f;
@@ -1130,10 +1141,9 @@ html.desk-hold {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 14px 24px;
+  gap: 14px 22px;
   max-width: 1480px;
-  margin: 0 auto 30px;
+  margin: 0 auto 34px;
 }
 .board-head h2 {
   margin: 0;
@@ -1145,26 +1155,15 @@ html.desk-hold {
   font-size: clamp(24px, 2.8vw, 38px);
   line-height: 1.1;
   letter-spacing: -0.5px;
-  box-shadow: 0 6px 16px rgba(58, 32, 12, 0.35);
 }
-.board-head h2:focus {
-  outline: none;
-}
-.board-close {
-  min-height: 44px;
-  padding: 0 20px;
-  border: 0;
-  border-radius: 999px;
-  background: #0a192f;
-  color: #fff;
-  font: 600 14px/1 var(--font-sans);
-  cursor: pointer;
-}
-.board-close:hover {
-  background: #21467e;
-}
-html:not(.desk-js) .board-close {
-  display: none;
+.board-count {
+  --tilt: 2deg;
+  margin: 0;
+  padding: 9px 14px 10px;
+  background: #ffec5c;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
 }
 .board-cards {
   --cols: 1;
@@ -1203,16 +1202,25 @@ html:not(.desk-js) .board-close {
     --gap: 24px;
   }
 }
-.board-card {
+.board-card,
+.sheet {
   --pin: #2b6af5;
   --tilt: -0.9deg;
   position: relative;
   padding: 24px 18px 16px;
   background: #fbf8f1;
   border-radius: 3px;
+}
+/* src/desk/paint.ts draws the same two shadows on the 3D board. */
+.board-card,
+.sheet,
+.board-head > * {
   box-shadow:
     0 1px 2px rgba(58, 32, 12, 0.4),
     0 10px 22px rgba(58, 32, 12, 0.32);
+}
+.board-card,
+.board-count {
   transform: rotate(var(--tilt));
 }
 .board-card:nth-child(4n + 2) {
@@ -1233,7 +1241,8 @@ html:not(.desk-js) .board-close {
 .board-card:nth-child(3n + 6) {
   --tilt: -0.8deg;
 }
-.board-card::before {
+.board-card::before,
+.sheet::before {
   content: "";
   position: absolute;
   z-index: 1;
@@ -1245,7 +1254,8 @@ html:not(.desk-js) .board-close {
   background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.85), transparent 32%), var(--pin);
   box-shadow: 2px 6px 5px rgba(40, 20, 6, 0.42);
 }
-.desk .board-card img {
+.desk .board-card img,
+.desk .sheet img {
   width: 100%;
   height: auto;
   aspect-ratio: 3 / 2;
@@ -1253,24 +1263,31 @@ html:not(.desk-js) .board-close {
   margin: 0 0 14px;
   border: 1px solid rgba(10, 25, 47, 0.14);
 }
-.board-card h3 {
+.board-card h3,
+.sheet h3 {
   margin: 0 0 6px;
   font-family: var(--font-display);
   font-size: 21px;
   line-height: 1.15;
 }
-.board-card p {
+.board-card p,
+.sheet p {
   margin: 0 0 10px;
   font-size: 14px;
   line-height: 1.5;
   color: #33415a;
 }
-.board-card .board-outcome {
+.desk .board-outcome,
+.desk .board-tag {
   font-weight: 600;
   color: #0a192f;
 }
+.desk .board-tag,
+.board-open {
+  display: none;
+}
 /* A highlighter stroke over the result. */
-.board-outcome span {
+.desk [data-ink] {
   padding: 1px 4px;
   margin-left: -4px;
   background: #ffec5c;
@@ -1300,149 +1317,261 @@ html:not(.desk-js) .board-close {
   color: #5d6880;
 }
 .desk .desk-board a:focus-visible,
-.desk .desk-board button:focus-visible {
-  outline-color: #0a192f;
+.desk .desk-sheet a:focus-visible,
+.desk .desk-sheet button:focus-visible,
+.desk .board-open:focus-visible {
+  outline: 2px solid #0a192f;
+  outline-offset: 2px;
 }
 html:not(.desk-js) .desk-board {
   padding: 48px 20px 56px;
   scroll-margin-top: 64px;
 }
-
-.desk-js .desk-board {
-  position: absolute;
-  inset: 0;
-  z-index: 9;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 84px clamp(16px, 4vw, 56px) 56px;
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity 0.35s ease,
-    visibility 0.35s;
-}
-.desk-js .desk-board.is-open {
-  opacity: 1;
-  visibility: visible;
-}
-.desk-js .desk.is-board .desk-utils {
-  visibility: hidden;
-}
-
-/* The menu bubble that pops in once the board has been found. */
-.desk-js .desk:not(.is-found) .nav-all {
+html:not(.desk-js) .desk-sheet {
   display: none;
 }
-.desk-js .desk.is-found .nav-all {
-  animation: nav-pop 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+
+/* In 3D the page moves it; see "The cork board" in desk-client.ts. */
+.desk-js .desk-board {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 9;
+  min-height: 100%;
+  padding: 84px clamp(16px, 4vw, 56px) calc(64px + var(--under));
+  opacity: 0;
+  visibility: hidden;
+  will-change: transform;
 }
+.desk-js .desk-board.is-measuring,
+.desk-js .desk-board.is-measuring [data-paper] {
+  transform: none !important;
+  transition: none !important;
+}
+@media (hover: hover) and (min-width: 620px) {
+  .desk-js .board-card {
+    transition:
+      transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.3),
+      box-shadow 0.28s ease;
+  }
+  .desk-js .board-card:hover {
+    transform: translateY(-6px) rotate(0deg);
+    box-shadow:
+      0 2px 3px rgba(58, 32, 12, 0.35),
+      0 20px 34px rgba(58, 32, 12, 0.38);
+  }
+}
+
+/* Phones: two small cards across. Tapping one takes it off the board. */
+@media (max-width: 619px) {
+  .desk-js .desk-board {
+    padding: 76px 14px calc(76px + var(--under));
+  }
+  .desk-js .board-head {
+    justify-content: space-between;
+    margin-bottom: 26px;
+  }
+  .desk-js .board-head h2 {
+    padding: 9px 14px 10px;
+    font-size: clamp(19px, 5.9vw, 25px);
+  }
+  .desk-js .board-count {
+    padding: 7px 10px 8px;
+    font-size: 12px;
+  }
+  .desk-js .board-cards {
+    --cols: 2;
+    --gap: 14px;
+    row-gap: 24px;
+    align-items: stretch;
+  }
+  .desk-js .board-card {
+    padding: 17px 10px 10px;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.18s ease;
+  }
+  .desk-js .board-card:active {
+    transform: scale(0.97) rotate(var(--tilt));
+  }
+  .desk-js .board-card img {
+    margin-bottom: 9px;
+  }
+  .desk-js .board-card h3 {
+    margin-bottom: 7px;
+    font-size: 15.5px;
+    line-height: 1.18;
+  }
+  .desk-js .board-card .board-tag {
+    display: block;
+    margin: 0;
+    font-size: 12px;
+  }
+  .desk-js .board-card .board-summary,
+  .desk-js .board-card .board-outcome,
+  .desk-js .board-card .board-links {
+    display: none;
+  }
+  .desk-js .board-open {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    background: none;
+    cursor: pointer;
+  }
+}
+
+/* The card in your hand. */
+/* Kept clear of the screen edges: iOS Safari colours the strips behind the
+   clock and its toolbar from whatever is fixed there, and doesn't let go. */
+.desk-sheet {
+  inset: 12px 0;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  max-height: none;
+  margin: 0;
+  padding: 6px 18px;
+  border: 0;
+  background: none;
+  color: #0a192f;
+  overflow: visible;
+  touch-action: none;
+}
+.desk-sheet[open] {
+  display: grid;
+  place-items: center;
+}
+.desk-sheet::backdrop {
+  background: rgba(36, 18, 6, 0.66);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.desk-sheet.is-lit::backdrop {
+  opacity: 1;
+}
+.sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 400px);
+  max-height: calc(100svh - 48px);
+  padding: 26px 20px 10px;
+  will-change: transform;
+}
+.sheet-body {
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+.desk .sheet h3 {
+  font-size: 25px;
+  margin-bottom: 8px;
+}
+.desk .sheet p {
+  font-size: 16px;
+}
+.sheet .board-links {
+  font-size: 16px;
+}
+.desk .sheet .board-links a {
+  min-height: 46px;
+}
+.sheet-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px -8px 0;
+  border-top: 1px solid rgba(10, 25, 47, 0.12);
+  padding-top: 6px;
+  font-size: 14px;
+  color: #5d6880;
+}
+.sheet button {
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #0a192f;
+  font: 400 28px/1 var(--font-sans);
+  cursor: pointer;
+}
+.sheet .sheet-close {
+  position: absolute;
+  z-index: 2;
+  top: -14px;
+  right: -10px;
+  width: 44px;
+  height: 44px;
+  background: #0a192f;
+  color: #fff;
+  font-size: 24px;
+  box-shadow: 0 4px 12px rgba(40, 20, 6, 0.4);
+}
+
+.desk-js .desk-utils {
+  transition:
+    opacity 0.25s ease,
+    visibility 0.25s;
+}
+.desk-js .desk[data-stop="more"] .desk-utils {
+  opacity: 0;
+  visibility: hidden;
+}
+/* iPhone: the strips behind the clock and the toolbar turn to cork too. */
+html.on-board,
+html.on-board body {
+  background: #b58654;
+}
+/* Safari only looks at the top again when a layer opens there. */
+.desk-tint {
+  position: fixed;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: none;
+}
+
+/* The board's place in the menu: yellow, and it pops when you get there. */
 .desk-js .desk-nav .nav-all a {
   white-space: nowrap;
+  color: #ffe600;
+}
+.desk-js .desk-nav .nav-all a:hover {
+  background: rgba(255, 230, 0, 0.16);
+}
+.desk-js .desk-nav .nav-all a.is-active {
   background: #ffe600;
   color: #0a192f;
   font-weight: 600;
-}
-.desk-js .desk-nav .nav-all a:hover {
-  background: #fff27a;
-}
-.desk.is-board .desk-nav a[data-goto].is-active {
-  background: none;
-  color: var(--muted);
+  animation: nav-pop 0.6s cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 @keyframes nav-pop {
   0% {
-    max-width: 0;
-    opacity: 0;
-    transform: scale(0.3);
+    transform: scale(0.8);
   }
-  55% {
-    max-width: 130px;
-    opacity: 1;
-    transform: scale(1.14);
+  45% {
+    transform: scale(1.16);
   }
-  78% {
-    transform: scale(0.96);
-  }
-  100% {
-    max-width: 130px;
-    transform: none;
-  }
-}
-/* What you feel when you scroll on past the end. */
-.desk-pull {
-  display: none;
-}
-.desk-js .desk-pull {
-  display: grid;
-  gap: 9px;
-  position: absolute;
-  z-index: 9;
-  left: 50%;
-  bottom: max(24px, env(safe-area-inset-bottom));
-  padding: 12px 20px 13px;
-  border-radius: 14px;
-  background: #0a192f;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 600;
-  text-align: center;
-  pointer-events: none;
-  opacity: 0;
-  transform: translate(-50%, 12px);
-  transition:
-    opacity 0.2s ease,
-    transform 0.2s ease;
-}
-.desk-js .desk-pull.is-on {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-.desk-pull i {
-  display: block;
-  width: 116px;
-  height: 4px;
-  border-radius: 4px;
-  background: linear-gradient(90deg, #ffe600, #ff7400) no-repeat 0 0 / calc(var(--pull, 0) * 100%) 100% rgba(255, 255, 255, 0.18);
-}
-/* Keyboard and screen reader way in; it only shows when focused. */
-.desk-more {
-  display: inline-block;
-  margin-top: 18px;
-  font-size: 14px;
-}
-.desk-js .desk-more:not(:focus) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-html:not(.desk-js) .desk-more {
-  display: none;
-}
-@media (max-width: 759px), (max-aspect-ratio: 9/10) {
-  .desk-js .desk-board {
-    padding-top: 74px;
-    padding-bottom: 104px;
-  }
-  /* Always in reach: the board is a long scroll on a phone. */
-  .desk-js .board-close {
-    position: fixed;
-    z-index: 2;
-    left: 50%;
-    bottom: max(18px, env(safe-area-inset-bottom));
-    transform: translateX(-50%);
-    box-shadow: 0 6px 18px rgba(40, 20, 6, 0.5);
+  75% {
+    transform: scale(0.97);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .desk-js .desk-board,
-  .desk-js .desk-pull {
-    transition: none;
-  }
-  .desk-js .desk.is-found .nav-all {
+  .desk-js .desk-nav .nav-all a.is-active {
     animation: none;
+  }
+  .desk-js .board-card,
+  .desk-sheet::backdrop {
+    transition: none;
   }
 }

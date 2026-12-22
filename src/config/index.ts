@@ -82,6 +82,7 @@ export const SITE_CONTENT: SiteContent = {
     {
       name: "World Cup 2026 Montecarlo Simulation",
       summary: "AI and simulation approach in predicting World Cup 2026 outcomes.",
+      tag: "Monte Carlo",
       outcome: "Five AI models set the odds, then you play out the tournament.",
       linkPreview: "https://world-cup-simulator-nine.vercel.app",
       linkSource: "https://github.com/gabrielesansonc/world_cup_simulator",
@@ -91,6 +92,7 @@ export const SITE_CONTENT: SiteContent = {
     {
       name: "Demystifying xG in Football",
       summary: "This visualization simplifies the famous xG metric in soccer.",
+      tag: "Interactive",
       outcome: "Click anywhere on the pitch to see the chance of a goal.",
       linkPreview: "https://demistifying-xg-viz.vercel.app",
       linkSource: "https://github.com/gabrielesansonc/demistifying_xg_viz",
@@ -100,6 +102,7 @@ export const SITE_CONTENT: SiteContent = {
     {
       name: "Football Match Outcome Predictor",
       summary: "A webpage that uses machine learning to make result predictions on La Liga and EPL matches.",
+      tag: "Live odds",
       outcome: "Live, with odds for this week's matches.",
       linkPreview: "https://epl-laliga-match-predictor.vercel.app",
       linkSource: "https://github.com/gabrielesansonc/epl_laliga_match_predictor",
@@ -109,6 +112,7 @@ export const SITE_CONTENT: SiteContent = {
     {
       name: "Portfolio Risk-Return Simulator",
       summary: "A Portfolio Simulator inspired by Markowitz’s Portfolio Theory.",
+      tag: "Interactive",
       outcome: "Pick S&P 500 stocks and watch the efficient frontier take shape.",
       linkPreview: "https://gabrielesansonc.github.io/ModernPortfolioTheoryViz/",
       linkSource: "https://github.com/gabrielesansonc/ModernPortfolioTheoryViz",
@@ -125,6 +129,7 @@ export const SITE_CONTENT: SiteContent = {
     {
       name: "Betting Market Simulation",
       summary: "This is a simulation that helped me understand intuition behind how betting markets (and the stock market) work.",
+      tag: "Simulation",
       outcome: "Shows how prices form and how the exchange makes its money.",
       linkPreview: "https://gabrielesansonc.github.io/market_simulation/",
       linkSource: "https://github.com/gabrielesansonc/market_simulation",
@@ -132,11 +137,13 @@ export const SITE_CONTENT: SiteContent = {
       deskSpot: "phone",
     },
   ],
-  // Pinned to the hidden cork board, followed by the projects above.
+  // Pinned to the cork board, followed by the projects above. `tag` is the
+  // short label on the small phone cards; keep it to two or three words.
   moreProjects: [
     {
       name: "Jimmy",
       summary: "A gym tracker for iPhone and Apple Watch that suggests your next set from your own numbers.",
+      tag: "On the App Store",
       outcome: "Live on the App Store.",
       image: "/desk/shot-jimmy.webp",
       links: [
@@ -148,6 +155,7 @@ export const SITE_CONTENT: SiteContent = {
     {
       name: "Barça Possession Challenge",
       summary: "Models that tell who has the ball in every frame of a match, for FC Barcelona and Metrica Sports' More than a Hack.",
+      tag: "Top 5%",
       outcome: "Ranked in the top 5%.",
       image: "/desk/shot-barca.webp",
       links: [{ text: "GitHub", href: "https://github.com/gabrielesansonc/barca_possesion_competition" }],
@@ -155,6 +163,7 @@ export const SITE_CONTENT: SiteContent = {
     {
       name: "Portfolio Doctor",
       summary: "Upload your Robinhood history and see, in plain English, how your investments really did against the market.",
+      tag: "Live and free",
       outcome: "Live and free to use.",
       image: "/desk/shot-doctor.webp",
       links: [
@@ -165,6 +174,7 @@ export const SITE_CONTENT: SiteContent = {
     {
       name: "Ukulele Songbook",
       summary: "Clean chord sheets that listen to you sing and scroll along with your voice.",
+      tag: "Listens to you sing",
       outcome: "Live, with the songs I play.",
       image: "/desk/shot-ukulele.webp",
       links: [{ text: "Open app", href: "https://ukulele-songbook.vercel.app" }],
@@ -173,6 +183,7 @@ export const SITE_CONTENT: SiteContent = {
     {
       name: "Name That LLM",
       summary: "Paste a text and it guesses which of 18 AI models wrote it. This is the version that runs on just a MacBook, with no fine-tuning, from my Kaggle entry.",
+      tag: "Try it live",
       outcome: "Names the exact model 41% of the time; guessing gets under 6%.",
       image: "/desk/shot-llm.webp",
       links: [
@@ -184,6 +195,7 @@ export const SITE_CONTENT: SiteContent = {
     {
       name: "Smart Home",
       summary: "One 3D model of my home that controls the lights, TVs, music, thermostat and vacuum, with its own voice assistant.",
+      tag: "Raspberry Pi",
       outcome: "Runs on a Raspberry Pi wall screen, a Mac and an iPhone.",
       image: "/desk/shot-home.webp",
       imageAlt: "The 3D model of my home on a Raspberry Pi wall screen",
@@ -192,6 +204,7 @@ export const SITE_CONTENT: SiteContent = {
     {
       name: "Quai",
       summary: "An AI agent for long-term holding. Each week it checks my portfolio against my target mix and suggests where new money should go.",
+      tag: "Buy and hold",
       outcome: "Built to buy and hold, not to trade. Nothing happens without my approval.",
       image: "/desk/shot-quai.webp",
       imageAlt: "Quai waiting for me to approve or reject this week's proposal",
@@ -200,6 +213,7 @@ export const SITE_CONTENT: SiteContent = {
     {
       name: "Wine Calculator",
       summary: "Predicts whether my wife will like a new wine from its price, rating and taste profile.",
+      tag: "Predicts her taste",
       outcome: "Gives the odds before we buy the bottle.",
       image: "/desk/shot-wine.webp",
       imageAlt: "Illustration of a glass of wine next to a prediction curve",

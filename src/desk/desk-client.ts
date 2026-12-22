@@ -4,6 +4,8 @@
 // Astro code-splits Three.js and the scene into an on-demand chunk.
 import type { DeskData, DeskScene } from "./render";
 import type { Region, World } from "../../desk3d/world";
+import { setupCards } from "./cards";
+import { paintElement } from "./paint";
 import { INTRO_LEN, INTRO_UI_AT } from "./timing";
 
 type State = { i: number; t: number; raw: number; hold: number };
@@ -51,6 +53,9 @@ function isLowPower(): boolean {
   if ((nav.hardwareConcurrency || 8) <= 2) return true;
   return false;
 }
+
+/** Pause at the top of the cork board before the cards move, in screens. */
+const BOARD_REST = 0.1;
 
 function init() {
   const root = document.getElementById("desk");
@@ -124,6 +129,12 @@ function init() {
   let world: World | null = null;
   let vw = 0;
   let vh = 0;
+  // iPhone toolbars slide away while you scroll. The stage is as tall as the
+  // screen without them; `under` is the part they can cover.
+  let under = 0;
+  const probe = document.createElement("div");
+  probe.className = "desk-probe";
+  stage.append(probe);
   let unit = 1;
   let trackTop = 0;
   let starts: number[] = [];
@@ -138,6 +149,7 @@ function init() {
   let lastHud = -1;
   let wakeUntil = 0;
   const nav = root.querySelector<HTMLElement>(".desk-nav")!;
+  const menu = nav.querySelector("nav")!;
   const enter = root.querySelector<HTMLButtonElement>(".desk-enter")!;
   // Download the soundtrack while Three.js and the textures load, so playback
   // never waits on the network partway through the pour.
@@ -153,154 +165,75 @@ function init() {
   let playRequest = 0;
   let audioTimeout = 0;
 
-  // ---------- The hidden cork board ----------
-  // Scrolling on past the last stop, tapping the notebook or opening #more
-  // turns the camera to the side wall, then the readable cards fade in.
-  const board = root.querySelector<HTMLElement>(".desk-board");
-  const pullTag = root.querySelector<HTMLElement>(".desk-pull");
-  const PULL_PX = 700; // wheel distance past the end that opens the board
-  const PEEK = 0.09; // how far the camera turns while pulling
-  let boardTo = 0;
-  let boardRaw = 0;
-  let boardShown = 0;
-  let pull = 0;
-  let pullShown = 0;
-  let lastPull = -Infinity;
-  let lastWheel = -Infinity;
-  let wheelArmed = false;
-  let backPull = 0;
-  if (board) board.inert = true;
-
-  const atEnd = () => window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
-  const setHash = (hash: string) => history.replaceState(null, "", location.pathname + location.search + hash);
-
-  function openBoard() {
-    if (!board || !world || introOn || boardTo) return;
-    hideTip();
-    boardTo = 1;
-    // Carry on from the peek instead of starting the turn again.
-    boardRaw = Math.max(boardRaw, Math.cbrt((pullShown * PEEK) / 4));
-    pull = 0;
-    backPull = 0;
-    wheelArmed = false;
-    // The first visit unlocks an "All projects" bubble in the menu; it stays from then on.
-    root!.classList.add("is-board", "is-found");
-    const menu = nav.querySelector("nav")!;
-    menu.scrollTo({ left: menu.scrollWidth, behavior: reduced.matches ? "auto" : "smooth" });
-    html.classList.add("desk-hold");
-    setHash("#more");
-    wake(2500);
+  // ---------- The cork board ----------
+  // A stop like any other. The camera lands square to a 3D board made from
+  // these very cards, the live HTML takes over in the same place, and the page
+  // scroll moves it one to one. No second scrollbar, nothing to escape from.
+  const board = root.querySelector<HTMLElement>(".desk-board")!;
+  const boardIdx = ids.indexOf("more");
+  const boardImages = Array.from(board.querySelectorAll("img"));
+  for (const img of boardImages) img.loading = "eager";
+  let boardMax = 0; // how far the cards scroll
+  let boardVis = 0;
+  let boardBuilt = "";
+  // An empty layer that makes iOS Safari repaint the strip behind the clock.
+  const tint = "popover" in HTMLElement.prototype && matchMedia("(pointer: coarse)").matches ? document.createElement("div") : null;
+  let tintTimer = 0;
+  if (tint) {
+    tint.popover = "manual";
+    tint.className = "desk-tint";
+    tint.setAttribute("aria-hidden", "true");
+    root.append(tint);
   }
 
-  // On phones the menu scrolls sideways: follow the bubble while it grows, so it ends fully in view.
-  const pill = nav.querySelector<HTMLElement>(".nav-all");
-  if (pill) {
-    const follow = () => {
-      const menu = nav.querySelector("nav")!;
-      if (boardTo) menu.scrollLeft = menu.scrollWidth;
-    };
-    new ResizeObserver(follow).observe(pill);
-    pill.addEventListener("animationend", follow);
+  /** Copy the cards, as laid out right now, onto the 3D board. */
+  function buildBoard(force = false) {
+    if (!world) return;
+    const key = `${board.offsetWidth}x${board.offsetHeight}@${vh}`;
+    if (key === boardBuilt && !force) return;
+    boardBuilt = key;
+    board.classList.add("is-measuring");
+    const origin = board.getBoundingClientRect();
+    const scale = Math.min(window.devicePixelRatio || 1, 2);
+    const papers = Array.from(board.querySelectorAll<HTMLElement>("[data-paper]"), (el) => paintElement(el, origin, scale));
+    board.classList.remove("is-measuring");
+    world.setBoard({ w: origin.width, h: origin.height, papers });
   }
 
-  function closeBoard(keepHash = false) {
-    if (!board || !boardTo) return;
-    const hadFocus = board.contains(document.activeElement);
-    boardTo = 0;
-    wheelArmed = false;
-    board.inert = true;
-    board.classList.remove("is-open");
-    root!.classList.remove("is-board");
-    if (hadFocus) root!.querySelector<HTMLElement>(".desk-brand")?.focus({ preventScroll: true });
-    const i = stateAt(uCur).i;
-    if (!keepHash) setHash(i ? `#${ids[i]}` : "");
-    wake(2500);
-  }
-
-  function addPull(amount: number) {
-    pull = clamp(pull + amount, 0, 1);
-    lastPull = performance.now();
-    if (pull >= 1) openBoard();
-    else wake();
-  }
-
-  function stepBoard(dt: number) {
-    if (performance.now() - lastPull > 600) pull = pull < 0.01 ? 0 : pull * Math.exp(-dt * 6);
-    pullShown += (pull - pullShown) * (1 - Math.exp(-dt * 12));
-    if (!pull && pullShown < 0.003) pullShown = 0;
-    if (reduced.matches) boardRaw = boardTo;
-    else if (boardTo) boardRaw = Math.min(1, boardRaw + dt / 1.5);
-    else boardRaw = Math.max(0, boardRaw - dt / 1.1);
-    // Hold the page until the camera is back, so leftover scroll goes nowhere.
-    if (!boardTo && !boardRaw) html.classList.remove("desk-hold");
-    boardShown = Math.max(ease(boardRaw), boardTo || reduced.matches ? 0 : pullShown * PEEK);
-    pullTag?.style.setProperty("--pull", pullShown.toFixed(3));
-    pullTag?.classList.toggle("is-on", !boardTo && pull > 0.04);
-    if (board && boardTo && boardShown > 0.99 && !board.classList.contains("is-open")) {
-      board.scrollTop = 0;
-      board.inert = false;
-      board.classList.add("is-open");
-      board.querySelector<HTMLElement>("#more-title")?.focus({ preventScroll: true });
+  const boardOffset = (u: number) => clamp((u - starts[boardIdx]) * unit - vh * BOARD_REST, 0, boardMax);
+  const showCard = (card: HTMLElement, behavior: ScrollBehavior = "instant") => {
+    const top = clamp(card.offsetTop + card.offsetHeight / 2 - vh / 2, 0, boardMax);
+    const r = card.getBoundingClientRect();
+    const slack = behavior === "instant" ? r.height * 0.4 : 0; // going back to its pin: near enough is fine
+    if (r.top > 70 - slack && r.bottom < vh - under - 10 + slack) return;
+    window.scrollTo({ top: trackTop + starts[boardIdx] * unit + vh * BOARD_REST + top, behavior });
+    if (behavior === "instant") {
+      uTarget = uCur = scrollUnits();
+      board.style.transform = `translate3d(0,${-boardOffset(uCur)}px,0)`;
     }
-  }
-
-  // Only a fresh gesture counts, so the momentum of the scroll that reached
-  // the end (or the top of the board) never carries through by accident.
-  window.addEventListener(
-    "wheel",
-    (ev) => {
-      if (!world || introOn || ev.ctrlKey) return;
-      const now = performance.now();
-      const fresh = now - lastWheel > 180;
-      lastWheel = now;
-      const dy = ev.deltaY * (ev.deltaMode === 1 ? 30 : ev.deltaMode === 2 ? vh : 1);
-      if (boardTo) {
-        if (!board!.classList.contains("is-open") || board!.scrollTop > 0 || dy >= 0) {
-          wheelArmed = false;
-          backPull = 0;
-          return;
-        }
-        if (fresh) wheelArmed = true;
-        if (wheelArmed) backPull -= dy;
-        if (backPull > PULL_PX * 0.6) closeBoard();
-        return;
-      }
-      if (!atEnd() || dy <= 0) {
-        wheelArmed = false;
-        pull = 0;
-        return;
-      }
-      if (fresh) wheelArmed = true;
-      if (wheelArmed) addPull(dy / PULL_PX);
-    },
-    { passive: true },
-  );
-  let touchY: number | null = null;
-  window.addEventListener("touchstart", (ev) => {
-    touchY = !boardTo && !introOn && ev.touches.length === 1 && atEnd() ? ev.touches[0].clientY : null;
-  }, { passive: true });
-  window.addEventListener("touchmove", (ev) => {
-    if (touchY === null || boardTo) return;
-    const want = clamp((touchY - ev.touches[0].clientY - 16) / (vh * 0.26), 0, 1);
-    addPull(want - pull);
-  }, { passive: true });
-  const endTouch = () => {
-    touchY = null;
-    lastPull = -Infinity;
-    if (pull) wake();
+    wake();
   };
-  window.addEventListener("touchend", endTouch, { passive: true });
-  window.addEventListener("touchcancel", endTouch, { passive: true });
-  window.addEventListener("keydown", (ev) => {
-    if (boardTo) {
-      if (ev.key === "Escape") closeBoard();
-      return;
-    }
-    if (!world || introOn || ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey || !atEnd()) return;
-    const onControl = ev.target instanceof Element && !!ev.target.closest("a, button");
-    if (["ArrowDown", "PageDown", "End"].includes(ev.key) || (ev.key === " " && !ev.shiftKey && !onControl)) addPull(0.36);
+  // The stage never scrolls by itself, so bring a card into view when it takes focus.
+  board.addEventListener("focusin", (ev) => {
+    const card = (ev.target as Element).closest<HTMLElement>(".board-card");
+    if (card && (ev.target as Element).matches(":focus-visible")) showCard(card, reduced.matches ? "instant" : "smooth");
   });
-  board?.querySelector(".board-close")?.addEventListener("click", () => closeBoard());
+  setupCards(board, root.querySelector<HTMLDialogElement>(".desk-sheet")!, () => reduced.matches, showCard);
+
+  // ---------- Direct flights ----------
+  let flight = 1;
+  let flightFrom = 0; // where on the page it took off
+  function flyTo(idx: number, step = 0) {
+    if (!world || introOn || reduced.matches || (stateAt(uCur).i === idx && stateAt(uCur).raw === 0)) return scrollToScene(idx, step);
+    hideTip();
+    render(performance.now() / 1000, true); // the canvas rests while the board covers it
+    world.takeOff();
+    flightFrom = uCur;
+    scrollToScene(idx, step, false);
+    uTarget = uCur = scrollUnits();
+    flight = 0;
+    wake(2500);
+  }
 
   function introNow() {
     if (!introOn) return INTRO_LEN;
@@ -317,21 +250,22 @@ function init() {
 
   function region(scene: DeskScene): Region {
     const top = compact() ? 56 : 72;
+    const sh = vh - under;
     if (scene.kind === "hero") {
-      if (compact()) return { x: 0, y: vh * 0.26, w: vw, h: vh * 0.74 };
-      return { x: vw * 0.29, y: vh * 0.15, w: vw * 0.71, h: vh * 0.85 };
+      if (compact()) return { x: 0, y: sh * 0.26, w: vw, h: sh * 0.74 };
+      return { x: vw * 0.29, y: sh * 0.15, w: vw * 0.71, h: sh * 0.85 };
     }
     if (scene.kind === "contact") {
-      if (compact()) return { x: 0, y: top, w: vw, h: vh * 0.45 - top };
-      return { x: 0, y: top, w: vw * 0.55, h: vh - top };
+      if (compact()) return { x: 0, y: top, w: vw, h: sh * 0.45 - top };
+      return { x: 0, y: top, w: vw * 0.55, h: sh - top };
     }
     if (scene.kind === "card") {
-      if (compact()) return { x: 8, y: top, w: vw - 16, h: vh * 0.5 - top };
+      if (compact()) return { x: 8, y: top, w: vw - 16, h: sh * 0.5 - top };
       const cardW = Math.min(440, vw * 0.38);
-      return { x: 24, y: top, w: vw - cardW - 80, h: vh - top - 24 };
+      return { x: 24, y: top, w: vw - cardW - 80, h: sh - top - 24 };
     }
-    if (compact()) return { x: 8, y: top + 8, w: vw - 16, h: vh - top - 60 };
-    return { x: 24, y: top + 8, w: vw - 48, h: vh - top - 72 };
+    if (compact()) return { x: 8, y: top + 8, w: vw - 16, h: sh - top - 60 };
+    return { x: 24, y: top + 8, w: vw - 48, h: sh - top - 72 };
   }
 
   function scrollUnits(): number {
@@ -342,7 +276,10 @@ function init() {
   function layout() {
     vw = stage.clientWidth;
     vh = stage.clientHeight;
+    under = parseFloat(getComputedStyle(probe).height) || 0;
     unit = vh * 0.8;
+    boardMax = Math.max(0, board.offsetHeight - vh);
+    if (boardIdx >= 0) scenes[boardIdx].hold = (boardMax + vh * BOARD_REST * 2.5) / unit;
     starts = [];
     let u = 0;
     scenes.forEach((s, i) => {
@@ -358,6 +295,7 @@ function init() {
         vh,
         scenes.map((s) => region(s)),
       );
+    buildBoard();
     scenes.forEach((s, i) => {
       // In 3D the experience lives on the monitors; its HTML stays for screen readers.
       if (s.kind === "screen") panels[i]?.classList.toggle("is-in-world", !!world);
@@ -402,18 +340,31 @@ function init() {
     }
   }
 
-  function render(time: number) {
+  function panelVis(st: State, idx: number): number {
+    const ib = Math.min(st.i + 1, scenes.length - 1);
+    let vis = 0;
+    if (idx === st.i) vis = st.raw === 0 ? 1 : 1 - smooth(0.0, 0.28, st.raw);
+    if (idx === ib && ib !== st.i && st.raw > 0) vis = Math.max(vis, smooth(0.72, 1, st.raw));
+    return vis;
+  }
+  /** The live cards only show while the camera is as good as landed, so the swap can't be seen. */
+  function cardsVis(st: State): number {
+    if (reduced.matches) return (st.raw > 0.5 ? st.i + 1 : st.i) === boardIdx ? 1 : 0;
+    if (st.i === boardIdx) return 1 - smooth(0.01, 0.05, st.raw);
+    return st.i + 1 === boardIdx ? smooth(0.95, 0.99, st.raw) : 0;
+  }
+
+  function render(time: number, force = false) {
     const st = stateAt(uCur);
+    const was = flight < 1 ? stateAt(flightFrom) : st;
     const ia = st.i;
     const ib = Math.min(st.i + 1, scenes.length - 1);
 
     scenes.forEach((s, idx) => {
       const p = panels[idx];
       if (!p) return;
-      let vis = 0;
-      if (idx === ia) vis = st.raw === 0 ? 1 : 1 - smooth(0.0, 0.28, st.raw);
-      if (idx === ib && ib !== ia && st.raw > 0) vis = Math.max(vis, smooth(0.72, 1, st.raw));
-      vis *= 1 - smooth(0.12, 0.45, boardShown);
+      let vis = panelVis(flight < 0.5 ? was : st, idx);
+      if (flight < 1) vis *= flight < 0.5 ? 1 - smooth(0, 0.25, flight) : smooth(0.7, 1, flight);
       vis = vis * vis; // fade out fast so a half-faded card doesn't hang over the scene
       if (reduced.matches) vis = vis > 0.5 ? 1 : 0;
       p.style.opacity = String(vis);
@@ -426,6 +377,7 @@ function init() {
         p.style.transform = compact() ? `translate3d(0,${off}px,0)` : `translate3d(${off}px,-50%,0)`;
       }
 
+      if (flight < 0.5 && idx === was.i && idx !== ia) return; // still in view behind us
       if (s.steps > 1) {
         let step = 0;
         if (idx === ia && st.raw === 0) step = Math.min(s.steps - 1, Math.floor(st.hold * s.steps));
@@ -434,11 +386,34 @@ function init() {
       } else setStep(idx, 0);
     });
 
-    if (world) {
+    if (boardIdx >= 0) {
+      const leaving = flight < 0.5;
+      boardVis = cardsVis(leaving ? was : st);
+      if (flight < 1) boardVis *= leaving ? 1 - smooth(0.01, 0.05, flight) : smooth(0.95, 0.99, flight);
+      const dpr = window.devicePixelRatio || 1;
+      const off = Math.round(boardOffset(leaving ? flightFrom : uCur) * dpr) / dpr;
+      board.style.transform = `translate3d(0,${-off}px,0)`;
+      board.style.opacity = String(boardVis);
+      board.style.visibility = boardVis > 0 ? "visible" : "hidden";
+      board.inert = boardVis < 0.5;
+      const cork = boardVis > 0.5;
+      if (cork !== html.classList.contains("on-board")) {
+        html.classList.toggle("on-board", cork);
+        document.querySelector('meta[name="theme-color"]')?.setAttribute("content", cork ? "#b58654" : "#0A192F");
+        if (tint) {
+          if (!tint.matches(":popover-open")) tint.showPopover();
+          clearTimeout(tintTimer);
+          tintTimer = window.setTimeout(() => tint.hidePopover(), 120);
+        }
+      }
+    }
+
+    if (world && (boardVis < 1 || force)) {
       const it = introNow();
       world.draw({
         ia, ib, t: st.t, hold: st.raw === 0 ? st.hold : 1, time, px, py,
-        reduced: reduced.matches, intro: it, board: boardShown,
+        reduced: reduced.matches, intro: it,
+        boardScroll: boardOffset(uCur), flight: ease(flight),
         scrolling: !introOn && Math.abs(uTarget - uCur) * unit > 1,
       });
       if (introOn) {
@@ -454,7 +429,7 @@ function init() {
 
     const here = st.raw > 0.5 ? ib : ia;
     const scene = scenes[here];
-    pages.hidden = !world || boardTo === 1 || st.raw !== 0 || scene.steps < 2 || scene.id === "experience";
+    pages.hidden = !world || flight < 1 || st.raw !== 0 || scene.steps < 2 || scene.id === "experience";
     if (!pages.hidden) {
       const label = scene.label + "  ·  " + (lastStep[here] + 1) + " / " + scene.steps;
       if (pageLabel.textContent !== label) pageLabel.textContent = label;
@@ -466,6 +441,10 @@ function init() {
       root!.querySelectorAll<HTMLElement>("[data-goto]").forEach((el) => {
         el.classList.toggle("is-active", el.dataset.goto === scenes[k].id);
       });
+      // On a phone the menu is wider than the screen: keep the current stop in it.
+      const item = menu.querySelector<HTMLElement>(".is-active");
+      const left = item ? item.getBoundingClientRect().left - menu.getBoundingClientRect().left + menu.scrollLeft - (menu.clientWidth - item.offsetWidth) / 2 : 0;
+      menu.scrollTo({ left, behavior: reduced.matches ? "auto" : "smooth" });
       root!.dataset.stop = scenes[here].id;
       root!.querySelector<HTMLAnchorElement>(".desk-utils a")!.href = "?read#" + scenes[here].id;
     }
@@ -499,7 +478,7 @@ function init() {
     const kp = 1 - Math.exp(-dt * 4);
     px += (pxT - px) * kp;
     py += (pyT - py) * kp;
-    stepBoard(dt);
+    if (flight < 1) flight = Math.min(1, flight + dt / 1.35);
     render(now / 1000);
     // Let the browser present the first frame before starting audio. GPU setup
     // can keep the main thread busy even after the first draw call returns.
@@ -507,11 +486,10 @@ function init() {
       firstFrame = false;
       requestAnimationFrame(playIntro);
     }
-    const turning = boardRaw !== boardTo || pullShown > 0;
-    const moving = turning || uCur !== uTarget || Math.abs(pxT - px) + Math.abs(pyT - py) > 0.002;
+    const moving = flight < 1 || uCur !== uTarget || Math.abs(pxT - px) + Math.abs(pyT - py) > 0.002;
     const keepGoing = !document.hidden && (introOn
       ? startedAt !== null
-      : moving || now < wakeUntil || (!low && !reduced.matches && !!world && boardRaw < 1)); // the board covers the canvas
+      : moving || now < wakeUntil || (!low && !reduced.matches && !!world && boardVis < 1)); // the board covers the canvas
     if (keepGoing) requestAnimationFrame(loop);
     else running = false;
   }
@@ -572,13 +550,13 @@ function init() {
     root!.classList.remove("is-intro", "intro-reveal");
     html.classList.remove("desk-lock");
     stage.inert = nav.inert = false;
-    if (location.hash) goHash(false);
+    if (location.hash) goHash();
     wake();
   }
 
   function scrollToScene(idx: number, step = 0, smoothScroll = true) {
     const s = scenes[idx];
-    const within = s.id === "experience" ? ((step + 0.035) / s.steps) * s.hold : s.steps > 1 ? ((step + 0.5) / s.steps) * s.hold : s.hold * 0.4;
+    const within = idx === boardIdx ? (vh * BOARD_REST * 0.6) / unit : s.id === "experience" ? ((step + 0.035) / s.steps) * s.hold : s.steps > 1 ? ((step + 0.5) / s.steps) * s.hold : s.hold * 0.4;
     window.scrollTo({
       top: trackTop + (starts[idx] + within) * unit,
       behavior: smoothScroll && !reduced.matches ? "smooth" : "auto",
@@ -587,18 +565,12 @@ function init() {
 
   root.addEventListener("click", (ev) => {
     const target = ev.target as HTMLElement;
-    if (target.closest('[href="#more"]') && world) {
-      ev.preventDefault();
-      openBoard();
-      return;
-    }
     const go = target.closest<HTMLElement>("[data-goto]");
     if (go) {
       const idx = ids.indexOf(go.dataset.goto || "");
       if (idx >= 0) {
         ev.preventDefault();
-        closeBoard(true);
-        scrollToScene(idx);
+        flyTo(idx);
         history.replaceState(null, "", idx === 0 ? location.pathname : `#${scenes[idx].id}`);
       }
       return;
@@ -622,11 +594,11 @@ function init() {
     stage.style.cursor = "";
   }
   stage.addEventListener("pointermove", (ev) => {
-    if (boardTo) return;
+    if (boardVis === 1) return;
     pxT = clamp((ev.clientX / vw) * 2 - 1, -1, 1);
     pyT = clamp((ev.clientY / vh) * 2 - 1, -1, 1);
     wake(600);
-    if (introOn || Math.abs(uTarget - uCur) > .01 || !world || ev.pointerType !== "mouse" || !onDesk(ev.target)) return hideTip();
+    if (introOn || flight < 1 || Math.abs(uTarget - uCur) > .01 || !world || ev.pointerType !== "mouse" || !onDesk(ev.target)) return hideTip();
     const [x, y] = stageXY(ev);
     const id = world.hover(x, y);
     if (id === "cup" && reduced.matches) return hideTip();
@@ -645,7 +617,7 @@ function init() {
     hideTip();
   });
   stage.addEventListener("click", (ev) => {
-    if (!world || introOn || boardTo || !onDesk(ev.target)) return;
+    if (!world || introOn || flight < 1 || boardVis > 0 || !onDesk(ev.target)) return;
     const [x, y] = stageXY(ev);
     const id = world.poke(x, y);
     wake(4500);
@@ -655,7 +627,10 @@ function init() {
       startIntro();
       return;
     }
-    if (id === "board") return openBoard();
+    if (id === "board") {
+      history.replaceState(null, "", location.pathname + location.search + "#more");
+      return flyTo(boardIdx);
+    }
     // Buttons drawn on the cards and the phone open real links.
     if (id.startsWith("open:")) {
       const url = id.slice(5);
@@ -670,7 +645,7 @@ function init() {
       return;
     }
     const idx = ids.indexOf(id);
-    if (idx >= 0 && idx !== stateAt(uCur).i) scrollToScene(idx);
+    if (idx >= 0 && idx !== stateAt(uCur).i) flyTo(idx);
   });
 
   const onScroll = () => {
@@ -702,17 +677,14 @@ function init() {
   layout();
   root.classList.add("is-ready");
 
-  const goHash = (smoothJump: boolean) => {
+  const goHash = () => {
     stage.scrollTop = 0;
     stage.scrollLeft = 0;
-    const hash = location.hash.slice(1);
-    if (hash === "more") return openBoard();
-    closeBoard(true);
-    const start = ids.indexOf(hash);
-    if (start >= 0) scrollToScene(start, 0, smoothJump);
+    const start = ids.indexOf(location.hash.slice(1));
+    if (start >= 0) flyTo(start);
   };
   window.addEventListener("hashchange", () => {
-    if (world && !introOn) goHash(true);
+    if (world && !introOn) goHash();
   });
 
   // Load the 3D world.
@@ -734,6 +706,11 @@ function init() {
         },
         { once: true },
       );
+      // The board is a picture of the cards, so their images come first. A slow
+      // one doesn't hold up the desk: the board is repainted when it arrives.
+      const pictures = Promise.all(boardImages.map((img) => img.decode().catch(() => {})));
+      const inTime = await Promise.race([pictures.then(() => true), new Promise<boolean>((r) => setTimeout(r, 2500, false))]);
+      if (!inTime) pictures.then(() => buildBoard(true));
       lastStep.fill(-1);
       layout();
       if (!baking) {
@@ -749,7 +726,7 @@ function init() {
         });
         await Promise.all([frame().then(frame), audioReady]);
       }
-      if (baking) goHash(false);
+      if (baking) goHash();
       else startIntro();
       root.classList.add("is-3d");
       wake();

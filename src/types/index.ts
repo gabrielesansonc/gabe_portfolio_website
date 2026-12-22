@@ -55,6 +55,8 @@ export interface ProjectProps {
   summary: string;
   /** One sentence on the result, for its card on the cork board. */
   outcome?: string;
+  /** Two or three words for its small card on phones. */
+  tag?: string;
   image: string;
   linkPreview?: string;
   linkSource?: string;
@@ -68,6 +70,8 @@ export interface BoardProject {
   summary: string;
   /** One sentence: how it turned out. */
   outcome?: string;
+  /** Two or three words for its small card on phones. */
+  tag?: string;
   image?: string;
   /** Describes the image when it isn't a plain screenshot. */
   imageAlt?: string;

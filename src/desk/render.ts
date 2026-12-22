@@ -3,7 +3,7 @@
 // function can render a static preview outside Astro.
 import type { BoardProject, EducationProps, ExperienceProps, ProjectProps, SiteConfig, SiteContent } from "../types";
 
-export type SceneKind = "hero" | "card" | "screen" | "contact";
+export type SceneKind = "hero" | "card" | "screen" | "board" | "contact";
 
 export interface DeskScene {
   id: string;
@@ -125,14 +125,16 @@ const cardScene = (
 </section>`;
 
 const boardCard = (p: BoardProject): string => `
-    <li class="board-card">
+    <li class="board-card" data-paper>
       ${p.image ? `<img src="${esc(p.image)}" width="720" height="480" alt="${esc(p.imageAlt ?? `Screenshot of ${p.name}`)}" loading="lazy" decoding="async" />` : ""}
       <h3>${esc(p.name)}</h3>
-      <p>${esc(p.summary)}</p>
-      ${p.outcome ? `<p class="board-outcome"><span>${esc(p.outcome)}</span></p>` : ""}
+      ${p.tag ? `<p class="board-tag"><span data-ink>${esc(p.tag)}</span></p>` : ""}
+      <p class="board-summary">${esc(p.summary)}</p>
+      ${p.outcome ? `<p class="board-outcome"><span data-ink>${esc(p.outcome)}</span></p>` : ""}
       <div class="board-links">${(p.links ?? [])
         .map((l) => `<a href="${esc(l.href)}" target="_blank" rel="noopener" aria-label="${esc(`${p.name}: ${l.text}`)}">${esc(l.text)}${ext}</a>`)
         .join("")}${p.privateCode ? `<span>Private code</span>` : ""}</div>
+      <button class="board-open" type="button" aria-label="${esc(`More about ${p.name}`)}"></button>
     </li>`;
 
 // The projects on the ball and the phone get a card too, so the board has everything.
@@ -142,6 +144,7 @@ const boardProjects = (content: SiteContent): BoardProject[] => [
     name: p.name,
     summary: p.summary,
     outcome: p.outcome,
+    tag: p.tag,
     image: shot(p),
     links: [
       ...(p.linkPreview ? [{ text: "Open", href: p.linkPreview }] : []),
@@ -150,17 +153,29 @@ const boardProjects = (content: SiteContent): BoardProject[] => [
   })),
 ];
 
-// Past the end of the desk. In 3D it stays hidden until the visitor scrolls
-// on from the last stop or taps the notebook; in the text view it's a section.
 const boardPanel = (projects: BoardProject[]): string => `
 <section class="desk-board" id="more" aria-labelledby="more-title">
   <header class="board-head">
-    <h2 id="more-title" tabindex="-1">Everything I have built</h2>
-    <button class="board-close" type="button">Back to the desk</button>
+    <h2 id="more-title" data-paper>Everything I have built</h2>
+    <p class="board-count" data-paper>${projects.length} projects</p>
   </header>
   <ul class="board-cards">${projects.map(boardCard).join("")}
   </ul>
 </section>`;
+
+// A card taken off the board on a phone. Filled in by src/desk/cards.ts.
+const cardSheet = `
+<dialog class="desk-sheet" aria-label="Project">
+  <div class="sheet">
+    <button class="sheet-close" type="button" aria-label="Back to the board">×</button>
+    <div class="sheet-body"></div>
+    <div class="sheet-bar">
+      <button class="sheet-prev" type="button" aria-label="Previous project">‹</button>
+      <span class="sheet-count" aria-live="polite"></span>
+      <button class="sheet-next" type="button" aria-label="Next project">›</button>
+    </div>
+  </div>
+</dialog>`;
 
 export function buildScenes(content: SiteContent): DeskScene[] {
   const groups = groupProjects(content.projects);
@@ -180,6 +195,8 @@ export function buildScenes(content: SiteContent): DeskScene[] {
     scenes.push({ id: "projects", label: "Football projects", kind: "screen", steps: groups.ball.length, hold: 0.3 + 0.55 * groups.ball.length });
   if (groups.phone.length)
     scenes.push({ id: "finance", label: "Finance projects", kind: "screen", steps: groups.phone.length, hold: 0.3 + 0.55 * groups.phone.length });
+  // The page works out this stop's length from the height of the cards.
+  scenes.push({ id: "more", label: "Everything I have built", kind: "board", steps: 1, hold: 1 });
   if (edu.length) scenes.push({ id: "education", label: "Education", kind: "screen", steps: edu.length, hold: 0.3 + 0.6 * edu.length });
   scenes.push({ id: "contact", label: "Let's talk", kind: "contact", steps: 1, hold: 0.6 });
   return scenes;
@@ -280,6 +297,7 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
     ["about", "About"],
     ["experience", "Experience"],
     ["projects", "Projects"],
+    ["more", "All projects"],
     ["education", "Education"],
     ["contact", "Contact"],
   ].filter(([id]) => has(id));
@@ -291,8 +309,8 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
     <span>${esc(config.author)}</span>
   </a>
   <nav aria-label="Sections"><ul>${navTargets
-    .map(([id, text]) => `<li><a href="#${id}" data-goto="${id}">${text}</a></li>`)
-    .join("")}<li class="nav-all"><a href="#more">All projects</a></li></ul></nav>
+    .map(([id, text]) => `<li${id === "more" ? ` class="nav-all"` : ""}><a href="#${id}" data-goto="${id}">${text}</a></li>`)
+    .join("")}</ul></nav>
   <a class="desk-resume" href="/">3D view</a>
   <div class="desk-progress" aria-hidden="true"><span></span></div>
 </header>`;
@@ -376,7 +394,6 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
   <ul class="desk-social">${config.socialLinks
     .map((l) => `<li><a href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.text)}</a></li>`)
     .join("")}</ul>
-  <a class="desk-more" href="#more">See everything I have built</a>
   <p class="desk-foot">© ${new Date().getFullYear()} ${esc(config.author)}</p>
 </section>`;
 
@@ -404,11 +421,11 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
       ${xpPanel}
       ${ballPanel}
       ${phonePanel}
+      ${boardPanel(boardProjects(content))}
       ${eduPanel}
       ${contactPanel}
-      <div class="desk-pull" aria-hidden="true"><span>Keep scrolling</span><i></i></div>
-      ${boardPanel(boardProjects(content))}
     </div>
   </div>
+  ${cardSheet}
 </div>`;
 }
