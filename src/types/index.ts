@@ -12,7 +12,7 @@ export interface SiteContent {
   hero: HeroProps;
   experience: ExperienceProps[];
   projects: ProjectProps[];
-  /** Pinned to the hidden cork board, past the end of the desk. */
+  /** Only on the hidden cork board, which also shows `projects`. */
   moreProjects?: BoardProject[];
   about: AboutProps;
   education?: EducationProps[];
@@ -53,6 +53,8 @@ export interface ExperienceProps {
 export interface ProjectProps {
   name: string;
   summary: string;
+  /** One sentence on the result, for its card on the cork board. */
+  outcome?: string;
   image: string;
   linkPreview?: string;
   linkSource?: string;
@@ -65,8 +67,10 @@ export interface BoardProject {
   /** One sentence: what it is. */
   summary: string;
   /** One sentence: how it turned out. */
-  outcome: string;
+  outcome?: string;
   image?: string;
+  /** Describes the image when it isn't a plain screenshot. */
+  imageAlt?: string;
   links?: { text: string; href: string }[];
   /** The code isn't public; the card says so instead of linking to it. */
   privateCode?: boolean;

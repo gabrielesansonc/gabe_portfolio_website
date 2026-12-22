@@ -1023,14 +1023,13 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   }
   const paper = flat("#fbf8f1");
   const pins = [BRAND.blue, BRAND.orange, BRAND.yellow, BRAND.lime].map((c) => flat(c));
-  for (let i = 0; i < 12; i++) {
-    const tall = i < 4;
+  for (let i = 0; i < 8; i++) {
     const note = new THREE.Group();
-    note.position.set(((i % 4) - 1.5) * 0.42, tall ? 0.24 : i < 8 ? -0.12 : -0.4, 0.004);
+    note.position.set(((i % 4) - 1.5) * 0.42, i < 4 ? 0.27 : -0.27, 0.004);
     note.rotation.z = Math.sin(i * 5.3) * 0.035;
-    note.add(new THREE.Mesh(new THREE.PlaneGeometry(0.36, tall ? 0.38 : 0.22), paper));
+    note.add(new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.46), paper));
     const pin = new THREE.Mesh(new THREE.SphereGeometry(0.011, 14, 10), pins[i % 4]);
-    pin.position.set(0, tall ? 0.175 : 0.095, 0.008);
+    pin.position.set(0, 0.21, 0.008);
     note.add(pin);
     board.add(note);
   }

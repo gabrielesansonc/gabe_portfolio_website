@@ -126,21 +126,36 @@ const cardScene = (
 
 const boardCard = (p: BoardProject): string => `
     <li class="board-card">
-      ${p.image ? `<img src="${esc(p.image)}" width="720" height="480" alt="Screenshot of ${esc(p.name)}" loading="lazy" decoding="async" />` : ""}
+      ${p.image ? `<img src="${esc(p.image)}" width="720" height="480" alt="${esc(p.imageAlt ?? `Screenshot of ${p.name}`)}" loading="lazy" decoding="async" />` : ""}
       <h3>${esc(p.name)}</h3>
       <p>${esc(p.summary)}</p>
-      <p class="board-outcome"><span>${esc(p.outcome)}</span></p>
+      ${p.outcome ? `<p class="board-outcome"><span>${esc(p.outcome)}</span></p>` : ""}
       <div class="board-links">${(p.links ?? [])
         .map((l) => `<a href="${esc(l.href)}" target="_blank" rel="noopener" aria-label="${esc(`${p.name}: ${l.text}`)}">${esc(l.text)}${ext}</a>`)
         .join("")}${p.privateCode ? `<span>Private code</span>` : ""}</div>
     </li>`;
+
+// The projects on the ball and the phone get a card too, so the board has everything.
+const boardProjects = (content: SiteContent): BoardProject[] => [
+  ...(content.moreProjects ?? []),
+  ...content.projects.map((p) => ({
+    name: p.name,
+    summary: p.summary,
+    outcome: p.outcome,
+    image: shot(p),
+    links: [
+      ...(p.linkPreview ? [{ text: "Open", href: p.linkPreview }] : []),
+      ...(p.linkSource ? [{ text: "GitHub", href: p.linkSource }] : []),
+    ],
+  })),
+];
 
 // Past the end of the desk. In 3D it stays hidden until the visitor scrolls
 // on from the last stop or taps the notebook; in the text view it's a section.
 const boardPanel = (projects: BoardProject[]): string => `
 <section class="desk-board" id="more" aria-labelledby="more-title">
   <header class="board-head">
-    <h2 id="more-title" tabindex="-1">Everything else I've built</h2>
+    <h2 id="more-title" tabindex="-1">Everything I have built</h2>
     <button class="board-close" type="button">Back to the desk</button>
   </header>
   <ul class="board-cards">${projects.map(boardCard).join("")}
@@ -277,7 +292,7 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
   </a>
   <nav aria-label="Sections"><ul>${navTargets
     .map(([id, text]) => `<li><a href="#${id}" data-goto="${id}">${text}</a></li>`)
-    .join("")}</ul></nav>
+    .join("")}<li class="nav-all"><a href="#more">All projects</a></li></ul></nav>
   <a class="desk-resume" href="/">3D view</a>
   <div class="desk-progress" aria-hidden="true"><span></span></div>
 </header>`;
@@ -361,7 +376,7 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
   <ul class="desk-social">${config.socialLinks
     .map((l) => `<li><a href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.text)}</a></li>`)
     .join("")}</ul>
-  ${content.moreProjects?.length ? `<a class="desk-more" href="#more">See everything else I've built</a>` : ""}
+  <a class="desk-more" href="#more">See everything I have built</a>
   <p class="desk-foot">© ${new Date().getFullYear()} ${esc(config.author)}</p>
 </section>`;
 
@@ -391,7 +406,8 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
       ${phonePanel}
       ${eduPanel}
       ${contactPanel}
-      ${content.moreProjects?.length ? `<div class="desk-pull" aria-hidden="true"><span>Keep scrolling</span><i></i></div>${boardPanel(content.moreProjects)}` : ""}
+      <div class="desk-pull" aria-hidden="true"><span>Keep scrolling</span><i></i></div>
+      ${boardPanel(boardProjects(content))}
     </div>
   </div>
 </div>`;

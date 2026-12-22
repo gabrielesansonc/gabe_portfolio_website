@@ -20,7 +20,7 @@ const TIPS: Record<string, string> = {
   keys: "Keyboard · click to type",
   plant: "ZZ plant · give it a shake",
   cup: "Replay coffee intro",
-  board: "Notebook · Everything else I've built",
+  board: "Notebook · Everything I have built",
   button: "Click for a light show",
   neon: "Neon sign · click for a light show",
 };
@@ -183,10 +183,24 @@ function init() {
     pull = 0;
     backPull = 0;
     wheelArmed = false;
-    root!.classList.add("is-board");
+    // The first visit unlocks an "All projects" bubble in the menu; it stays from then on.
+    root!.classList.add("is-board", "is-found");
+    const menu = nav.querySelector("nav")!;
+    menu.scrollTo({ left: menu.scrollWidth, behavior: reduced.matches ? "auto" : "smooth" });
     html.classList.add("desk-hold");
     setHash("#more");
     wake(2500);
+  }
+
+  // On phones the menu scrolls sideways: follow the bubble while it grows, so it ends fully in view.
+  const pill = nav.querySelector<HTMLElement>(".nav-all");
+  if (pill) {
+    const follow = () => {
+      const menu = nav.querySelector("nav")!;
+      if (boardTo) menu.scrollLeft = menu.scrollWidth;
+    };
+    new ResizeObserver(follow).observe(pill);
+    pill.addEventListener("animationend", follow);
   }
 
   function closeBoard(keepHash = false) {

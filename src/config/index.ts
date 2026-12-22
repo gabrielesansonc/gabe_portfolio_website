@@ -82,6 +82,7 @@ export const SITE_CONTENT: SiteContent = {
     {
       name: "World Cup 2026 Montecarlo Simulation",
       summary: "AI and simulation approach in predicting World Cup 2026 outcomes.",
+      outcome: "Five AI models set the odds, then you play out the tournament.",
       linkPreview: "https://world-cup-simulator-nine.vercel.app",
       linkSource: "https://github.com/gabrielesansonc/world_cup_simulator",
       image: "/wc.png",
@@ -90,6 +91,7 @@ export const SITE_CONTENT: SiteContent = {
     {
       name: "Demystifying xG in Football",
       summary: "This visualization simplifies the famous xG metric in soccer.",
+      outcome: "Click anywhere on the pitch to see the chance of a goal.",
       linkPreview: "https://demistifying-xg-viz.vercel.app",
       linkSource: "https://github.com/gabrielesansonc/demistifying_xg_viz",
       image: "/xg.png",
@@ -98,6 +100,7 @@ export const SITE_CONTENT: SiteContent = {
     {
       name: "Football Match Outcome Predictor",
       summary: "A webpage that uses machine learning to make result predictions on La Liga and EPL matches.",
+      outcome: "Live, with odds for this week's matches.",
       linkPreview: "https://epl-laliga-match-predictor.vercel.app",
       linkSource: "https://github.com/gabrielesansonc/epl_laliga_match_predictor",
       image: "/predictions.png",
@@ -106,6 +109,7 @@ export const SITE_CONTENT: SiteContent = {
     {
       name: "Portfolio Risk-Return Simulator",
       summary: "A Portfolio Simulator inspired by Markowitz’s Portfolio Theory.",
+      outcome: "Pick S&P 500 stocks and watch the efficient frontier take shape.",
       linkPreview: "https://gabrielesansonc.github.io/ModernPortfolioTheoryViz/",
       linkSource: "https://github.com/gabrielesansonc/ModernPortfolioTheoryViz",
       image: "/portfolio.png",
@@ -121,13 +125,14 @@ export const SITE_CONTENT: SiteContent = {
     {
       name: "Betting Market Simulation",
       summary: "This is a simulation that helped me understand intuition behind how betting markets (and the stock market) work.",
+      outcome: "Shows how prices form and how the exchange makes its money.",
       linkPreview: "https://gabrielesansonc.github.io/market_simulation/",
       linkSource: "https://github.com/gabrielesansonc/market_simulation",
       image: "/kalshi.png",
       deskSpot: "phone",
     },
   ],
-  // The hidden cork board: everything that isn't on the desk itself.
+  // Pinned to the hidden cork board, followed by the projects above.
   moreProjects: [
     {
       name: "Jimmy",
@@ -180,40 +185,25 @@ export const SITE_CONTENT: SiteContent = {
       name: "Smart Home",
       summary: "One 3D model of my home that controls the lights, TVs, music, thermostat and vacuum, with its own voice assistant.",
       outcome: "Runs on a Raspberry Pi wall screen, a Mac and an iPhone.",
+      image: "/desk/shot-home.webp",
+      imageAlt: "The 3D model of my home on a Raspberry Pi wall screen",
       privateCode: true,
     },
     {
       name: "Quai",
-      summary: "An AI agent that reviews my portfolio every week and proposes what to buy.",
-      outcome: "It proposes, I decide: no trade goes through without my approval.",
+      summary: "An AI agent for long-term holding. Each week it checks my portfolio against my target mix and suggests where new money should go.",
+      outcome: "Built to buy and hold, not to trade. Nothing happens without my approval.",
+      image: "/desk/shot-quai.webp",
+      imageAlt: "Quai waiting for me to approve or reject this week's proposal",
       privateCode: true,
     },
     {
       name: "Wine Calculator",
       summary: "Predicts whether my wife will like a new wine from its price, rating and taste profile.",
       outcome: "Gives the odds before we buy the bottle.",
+      image: "/desk/shot-wine.webp",
+      imageAlt: "Illustration of a glass of wine next to a prediction curve",
       links: [{ text: "GitHub", href: "https://github.com/gabrielesansonc/wine" }],
-    },
-    {
-      name: "Beer Calculator",
-      summary: "Upload the beers you've rated and it predicts your score for the next one.",
-      outcome: "Shows why with charts and a map of your ratings by country.",
-      links: [{ text: "GitHub", href: "https://github.com/gabrielesansonc/beer" }],
-    },
-    {
-      name: "Galu Instagram Dashboard",
-      summary: "A dashboard of the numbers behind Galu's Instagram page.",
-      outcome: "Groups reels by likes, comments and plays to show which ones took off.",
-      links: [{ text: "GitHub", href: "https://github.com/gabrielesansonc/insta_galulab" }],
-    },
-    {
-      name: "Penn State Coursework",
-      summary: "Regressions and clustering in R, and a semester of C++ homework and projects.",
-      outcome: "My first analytics course and my first programming course.",
-      links: [
-        { text: "R", href: "https://github.com/gabrielesansonc/IE330EngineeringAnalytics" },
-        { text: "C++", href: "https://github.com/gabrielesansonc/CMPSC201ProgrammingForEngineers" },
-      ],
     },
   ],
   about: {

@@ -11,9 +11,9 @@ portfolio without downloading Three.js.
 
 ## The hidden cork board
 
-Every other project lives on a cork board on the side wall. Scroll on past the
+Every project is pinned to a cork board on the side wall. Scroll on past the
 contact stop, tap the notebook on the desk, or open `/#more`. The cards come
-from `moreProjects` in `src/config/index.ts`: add one there and it gets pinned.
+from `moreProjects` and `projects` in `src/config/index.ts`: add one there and it gets pinned.
 
 ## Optional asset generation
 

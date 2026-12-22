@@ -767,6 +767,9 @@ html:not(.desk-js) .desk-goat {
   .desk-nav ul {
     gap: 0;
     padding: 3px;
+    width: max-content;
+    min-width: 100%;
+    box-sizing: border-box;
   }
   .desk-js .desk-card,
   .desk-js .desk-screen.is-card {
@@ -1129,7 +1132,7 @@ html.desk-hold {
   align-items: center;
   justify-content: space-between;
   gap: 14px 24px;
-  max-width: 1320px;
+  max-width: 1480px;
   margin: 0 auto 30px;
 }
 .board-head h2 {
@@ -1164,14 +1167,41 @@ html:not(.desk-js) .board-close {
   display: none;
 }
 .board-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 264px), 1fr));
-  align-items: start;
-  gap: 34px 28px;
-  max-width: 1320px;
+  --cols: 1;
+  --gap: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 34px var(--gap);
+  max-width: 1480px;
   margin: 0 auto;
   padding: 0;
   list-style: none;
+}
+.board-cards > li {
+  width: calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols) - 0.1px);
+}
+@media (min-width: 620px) {
+  .board-cards {
+    --cols: 2;
+  }
+}
+@media (min-width: 940px) {
+  .board-cards {
+    --cols: 3;
+  }
+}
+@media (min-width: 1180px) {
+  .board-cards {
+    --cols: 4;
+  }
+}
+@media (min-width: 1400px) {
+  .board-cards {
+    --cols: 5;
+    --gap: 24px;
+  }
 }
 .board-card {
   --pin: #2b6af5;
@@ -1202,12 +1232,6 @@ html:not(.desk-js) .board-close {
 }
 .board-card:nth-child(3n + 6) {
   --tilt: -0.8deg;
-}
-/* Four columns: a picture card among the text ones takes two rows, so no hole opens beside it. */
-@media (min-width: 1240px) {
-  .board-card:nth-child(n + 5):has(img) {
-    grid-row: span 2;
-  }
 }
 .board-card::before {
   content: "";
@@ -1305,6 +1329,45 @@ html:not(.desk-js) .desk-board {
   visibility: hidden;
 }
 
+/* The menu bubble that pops in once the board has been found. */
+.desk-js .desk:not(.is-found) .nav-all {
+  display: none;
+}
+.desk-js .desk.is-found .nav-all {
+  animation: nav-pop 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.desk-js .desk-nav .nav-all a {
+  white-space: nowrap;
+  background: #ffe600;
+  color: #0a192f;
+  font-weight: 600;
+}
+.desk-js .desk-nav .nav-all a:hover {
+  background: #fff27a;
+}
+.desk.is-board .desk-nav a[data-goto].is-active {
+  background: none;
+  color: var(--muted);
+}
+@keyframes nav-pop {
+  0% {
+    max-width: 0;
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  55% {
+    max-width: 130px;
+    opacity: 1;
+    transform: scale(1.14);
+  }
+  78% {
+    transform: scale(0.96);
+  }
+  100% {
+    max-width: 130px;
+    transform: none;
+  }
+}
 /* What you feel when you scroll on past the end. */
 .desk-pull {
   display: none;
@@ -1373,13 +1436,13 @@ html:not(.desk-js) .desk-more {
     transform: translateX(-50%);
     box-shadow: 0 6px 18px rgba(40, 20, 6, 0.5);
   }
-  .board-cards {
-    gap: 28px 20px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .desk-js .desk-board,
   .desk-js .desk-pull {
     transition: none;
+  }
+  .desk-js .desk.is-found .nav-all {
+    animation: none;
   }
 }
