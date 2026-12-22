@@ -20,6 +20,7 @@ const TIPS: Record<string, string> = {
   keys: "Keyboard · click to type",
   plant: "ZZ plant · give it a shake",
   cup: "Replay coffee intro",
+  board: "Notebook · Everything else I've built",
   button: "Click for a light show",
   neon: "Neon sign · click for a light show",
 };
@@ -152,6 +153,141 @@ function init() {
   let playRequest = 0;
   let audioTimeout = 0;
 
+  // ---------- The hidden cork board ----------
+  // Scrolling on past the last stop, tapping the notebook or opening #more
+  // turns the camera to the side wall, then the readable cards fade in.
+  const board = root.querySelector<HTMLElement>(".desk-board");
+  const pullTag = root.querySelector<HTMLElement>(".desk-pull");
+  const PULL_PX = 700; // wheel distance past the end that opens the board
+  const PEEK = 0.09; // how far the camera turns while pulling
+  let boardTo = 0;
+  let boardRaw = 0;
+  let boardShown = 0;
+  let pull = 0;
+  let pullShown = 0;
+  let lastPull = -Infinity;
+  let lastWheel = -Infinity;
+  let wheelArmed = false;
+  let backPull = 0;
+  if (board) board.inert = true;
+
+  const atEnd = () => window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+  const setHash = (hash: string) => history.replaceState(null, "", location.pathname + location.search + hash);
+
+  function openBoard() {
+    if (!board || !world || introOn || boardTo) return;
+    hideTip();
+    boardTo = 1;
+    // Carry on from the peek instead of starting the turn again.
+    boardRaw = Math.max(boardRaw, Math.cbrt((pullShown * PEEK) / 4));
+    pull = 0;
+    backPull = 0;
+    wheelArmed = false;
+    root!.classList.add("is-board");
+    html.classList.add("desk-hold");
+    setHash("#more");
+    wake(2500);
+  }
+
+  function closeBoard(keepHash = false) {
+    if (!board || !boardTo) return;
+    const hadFocus = board.contains(document.activeElement);
+    boardTo = 0;
+    wheelArmed = false;
+    board.inert = true;
+    board.classList.remove("is-open");
+    root!.classList.remove("is-board");
+    if (hadFocus) root!.querySelector<HTMLElement>(".desk-brand")?.focus({ preventScroll: true });
+    const i = stateAt(uCur).i;
+    if (!keepHash) setHash(i ? `#${ids[i]}` : "");
+    wake(2500);
+  }
+
+  function addPull(amount: number) {
+    pull = clamp(pull + amount, 0, 1);
+    lastPull = performance.now();
+    if (pull >= 1) openBoard();
+    else wake();
+  }
+
+  function stepBoard(dt: number) {
+    if (performance.now() - lastPull > 600) pull = pull < 0.01 ? 0 : pull * Math.exp(-dt * 6);
+    pullShown += (pull - pullShown) * (1 - Math.exp(-dt * 12));
+    if (!pull && pullShown < 0.003) pullShown = 0;
+    if (reduced.matches) boardRaw = boardTo;
+    else if (boardTo) boardRaw = Math.min(1, boardRaw + dt / 1.5);
+    else boardRaw = Math.max(0, boardRaw - dt / 1.1);
+    // Hold the page until the camera is back, so leftover scroll goes nowhere.
+    if (!boardTo && !boardRaw) html.classList.remove("desk-hold");
+    boardShown = Math.max(ease(boardRaw), boardTo || reduced.matches ? 0 : pullShown * PEEK);
+    pullTag?.style.setProperty("--pull", pullShown.toFixed(3));
+    pullTag?.classList.toggle("is-on", !boardTo && pull > 0.04);
+    if (board && boardTo && boardShown > 0.99 && !board.classList.contains("is-open")) {
+      board.scrollTop = 0;
+      board.inert = false;
+      board.classList.add("is-open");
+      board.querySelector<HTMLElement>("#more-title")?.focus({ preventScroll: true });
+    }
+  }
+
+  // Only a fresh gesture counts, so the momentum of the scroll that reached
+  // the end (or the top of the board) never carries through by accident.
+  window.addEventListener(
+    "wheel",
+    (ev) => {
+      if (!world || introOn || ev.ctrlKey) return;
+      const now = performance.now();
+      const fresh = now - lastWheel > 180;
+      lastWheel = now;
+      const dy = ev.deltaY * (ev.deltaMode === 1 ? 30 : ev.deltaMode === 2 ? vh : 1);
+      if (boardTo) {
+        if (!board!.classList.contains("is-open") || board!.scrollTop > 0 || dy >= 0) {
+          wheelArmed = false;
+          backPull = 0;
+          return;
+        }
+        if (fresh) wheelArmed = true;
+        if (wheelArmed) backPull -= dy;
+        if (backPull > PULL_PX * 0.6) closeBoard();
+        return;
+      }
+      if (!atEnd() || dy <= 0) {
+        wheelArmed = false;
+        pull = 0;
+        return;
+      }
+      if (fresh) wheelArmed = true;
+      if (wheelArmed) addPull(dy / PULL_PX);
+    },
+    { passive: true },
+  );
+  let touchY: number | null = null;
+  window.addEventListener("touchstart", (ev) => {
+    touchY = !boardTo && !introOn && ev.touches.length === 1 && atEnd() ? ev.touches[0].clientY : null;
+  }, { passive: true });
+  window.addEventListener("touchmove", (ev) => {
+    if (touchY === null || boardTo) return;
+    const want = clamp((touchY - ev.touches[0].clientY - 16) / (vh * 0.26), 0, 1);
+    addPull(want - pull);
+  }, { passive: true });
+  const endTouch = () => {
+    touchY = null;
+    lastPull = -Infinity;
+    if (pull) wake();
+  };
+  window.addEventListener("touchend", endTouch, { passive: true });
+  window.addEventListener("touchcancel", endTouch, { passive: true });
+  window.addEventListener("keydown", (ev) => {
+    if (boardTo) {
+      if (ev.key === "Escape") closeBoard();
+      return;
+    }
+    if (!world || introOn || ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey || !atEnd()) return;
+    const onControl = ev.target instanceof Element && !!ev.target.closest("a, button");
+    if (["ArrowDown", "PageDown", "End"].includes(ev.key) || (ev.key === " " && !ev.shiftKey && !onControl)) addPull(0.36);
+  });
+  board?.querySelector(".board-close")?.addEventListener("click", () => closeBoard());
+
   function introNow() {
     if (!introOn) return INTRO_LEN;
     return elapsed + (startedAt === null ? 0 : (performance.now() - startedAt) / 1000);
@@ -263,6 +399,7 @@ function init() {
       let vis = 0;
       if (idx === ia) vis = st.raw === 0 ? 1 : 1 - smooth(0.0, 0.28, st.raw);
       if (idx === ib && ib !== ia && st.raw > 0) vis = Math.max(vis, smooth(0.72, 1, st.raw));
+      vis *= 1 - smooth(0.12, 0.45, boardShown);
       vis = vis * vis; // fade out fast so a half-faded card doesn't hang over the scene
       if (reduced.matches) vis = vis > 0.5 ? 1 : 0;
       p.style.opacity = String(vis);
@@ -287,7 +424,7 @@ function init() {
       const it = introNow();
       world.draw({
         ia, ib, t: st.t, hold: st.raw === 0 ? st.hold : 1, time, px, py,
-        reduced: reduced.matches, intro: it,
+        reduced: reduced.matches, intro: it, board: boardShown,
         scrolling: !introOn && Math.abs(uTarget - uCur) * unit > 1,
       });
       if (introOn) {
@@ -303,7 +440,7 @@ function init() {
 
     const here = st.raw > 0.5 ? ib : ia;
     const scene = scenes[here];
-    pages.hidden = !world || st.raw !== 0 || scene.steps < 2 || scene.id === "experience";
+    pages.hidden = !world || boardTo === 1 || st.raw !== 0 || scene.steps < 2 || scene.id === "experience";
     if (!pages.hidden) {
       const label = scene.label + "  ·  " + (lastStep[here] + 1) + " / " + scene.steps;
       if (pageLabel.textContent !== label) pageLabel.textContent = label;
@@ -348,6 +485,7 @@ function init() {
     const kp = 1 - Math.exp(-dt * 4);
     px += (pxT - px) * kp;
     py += (pyT - py) * kp;
+    stepBoard(dt);
     render(now / 1000);
     // Let the browser present the first frame before starting audio. GPU setup
     // can keep the main thread busy even after the first draw call returns.
@@ -355,10 +493,11 @@ function init() {
       firstFrame = false;
       requestAnimationFrame(playIntro);
     }
-    const moving = uCur !== uTarget || Math.abs(pxT - px) + Math.abs(pyT - py) > 0.002;
+    const turning = boardRaw !== boardTo || pullShown > 0;
+    const moving = turning || uCur !== uTarget || Math.abs(pxT - px) + Math.abs(pyT - py) > 0.002;
     const keepGoing = !document.hidden && (introOn
       ? startedAt !== null
-      : moving || now < wakeUntil || (!low && !reduced.matches && !!world));
+      : moving || now < wakeUntil || (!low && !reduced.matches && !!world && boardRaw < 1)); // the board covers the canvas
     if (keepGoing) requestAnimationFrame(loop);
     else running = false;
   }
@@ -434,11 +573,17 @@ function init() {
 
   root.addEventListener("click", (ev) => {
     const target = ev.target as HTMLElement;
+    if (target.closest('[href="#more"]') && world) {
+      ev.preventDefault();
+      openBoard();
+      return;
+    }
     const go = target.closest<HTMLElement>("[data-goto]");
     if (go) {
       const idx = ids.indexOf(go.dataset.goto || "");
       if (idx >= 0) {
         ev.preventDefault();
+        closeBoard(true);
         scrollToScene(idx);
         history.replaceState(null, "", idx === 0 ? location.pathname : `#${scenes[idx].id}`);
       }
@@ -453,7 +598,7 @@ function init() {
   });
 
   // Pointing at things on the desk.
-  const onDesk = (el: EventTarget | null) => el instanceof Element && !el.closest(".desk-panel, .desk-nav, .desk-pages, a, button");
+  const onDesk = (el: EventTarget | null) => el instanceof Element && !el.closest(".desk-board, .desk-panel, .desk-nav, .desk-pages, a, button");
   const stageXY = (ev: PointerEvent | MouseEvent) => {
     const r = stage.getBoundingClientRect();
     return [ev.clientX - r.left, ev.clientY - r.top] as const;
@@ -463,6 +608,7 @@ function init() {
     stage.style.cursor = "";
   }
   stage.addEventListener("pointermove", (ev) => {
+    if (boardTo) return;
     pxT = clamp((ev.clientX / vw) * 2 - 1, -1, 1);
     pyT = clamp((ev.clientY / vh) * 2 - 1, -1, 1);
     wake(600);
@@ -485,7 +631,7 @@ function init() {
     hideTip();
   });
   stage.addEventListener("click", (ev) => {
-    if (!world || introOn || !onDesk(ev.target)) return;
+    if (!world || introOn || boardTo || !onDesk(ev.target)) return;
     const [x, y] = stageXY(ev);
     const id = world.poke(x, y);
     wake(4500);
@@ -495,6 +641,7 @@ function init() {
       startIntro();
       return;
     }
+    if (id === "board") return openBoard();
     // Buttons drawn on the cards and the phone open real links.
     if (id.startsWith("open:")) {
       const url = id.slice(5);
@@ -545,6 +692,8 @@ function init() {
     stage.scrollTop = 0;
     stage.scrollLeft = 0;
     const hash = location.hash.slice(1);
+    if (hash === "more") return openBoard();
+    closeBoard(true);
     const start = ids.indexOf(hash);
     if (start >= 0) scrollToScene(start, 0, smoothJump);
   };

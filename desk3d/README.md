@@ -9,6 +9,12 @@ autoplay show “Enter portfolio” first. Click the mug to replay the opening.
 `?lite` skips the postprocessing and live shadows. `?read` opens the HTML
 portfolio without downloading Three.js.
 
+## The hidden cork board
+
+Every other project lives on a cork board on the side wall. Scroll on past the
+contact stop, tap the notebook on the desk, or open `/#more`. The cards come
+from `moreProjects` in `src/config/index.ts`: add one there and it gets pinned.
+
 ## Optional asset generation
 
 Generated assets are checked in. These commands run from the repository root.

@@ -12,6 +12,8 @@ export interface SiteContent {
   hero: HeroProps;
   experience: ExperienceProps[];
   projects: ProjectProps[];
+  /** Pinned to the hidden cork board, past the end of the desk. */
+  moreProjects?: BoardProject[];
   about: AboutProps;
   education?: EducationProps[];
 }
@@ -56,6 +58,18 @@ export interface ProjectProps {
   linkSource?: string;
   /** Where the project lives on the desk page: the ball under the desk or the phone on it. */
   deskSpot?: "ball" | "phone";
+}
+
+export interface BoardProject {
+  name: string;
+  /** One sentence: what it is. */
+  summary: string;
+  /** One sentence: how it turned out. */
+  outcome: string;
+  image?: string;
+  links?: { text: string; href: string }[];
+  /** The code isn't public; the card says so instead of linking to it. */
+  privateCode?: boolean;
 }
 
 export interface AboutProps {

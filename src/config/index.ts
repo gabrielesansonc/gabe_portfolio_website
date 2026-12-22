@@ -127,6 +127,95 @@ export const SITE_CONTENT: SiteContent = {
       deskSpot: "phone",
     },
   ],
+  // The hidden cork board: everything that isn't on the desk itself.
+  moreProjects: [
+    {
+      name: "Jimmy",
+      summary: "A gym tracker for iPhone and Apple Watch that suggests your next set from your own numbers.",
+      outcome: "Live on the App Store.",
+      image: "/desk/shot-jimmy.webp",
+      links: [
+        { text: "App Store", href: "https://apps.apple.com/app/id6777457788" },
+        { text: "Website", href: "https://jimmy-web-five.vercel.app" },
+      ],
+      privateCode: true,
+    },
+    {
+      name: "Barça Possession Challenge",
+      summary: "Models that tell who has the ball in every frame of a match, for FC Barcelona and Metrica Sports' More than a Hack.",
+      outcome: "Ranked in the top 5%.",
+      image: "/desk/shot-barca.webp",
+      links: [{ text: "GitHub", href: "https://github.com/gabrielesansonc/barca_possesion_competition" }],
+    },
+    {
+      name: "Portfolio Doctor",
+      summary: "Upload your Robinhood history and see, in plain English, how your investments really did against the market.",
+      outcome: "Live and free to use.",
+      image: "/desk/shot-doctor.webp",
+      links: [
+        { text: "Open app", href: "https://portfolio-doctor-kappa.vercel.app" },
+        { text: "GitHub", href: "https://github.com/gabrielesansonc/portfolio_doctor" },
+      ],
+    },
+    {
+      name: "Ukulele Songbook",
+      summary: "Clean chord sheets that listen to you sing and scroll along with your voice.",
+      outcome: "Live, with the songs I play.",
+      image: "/desk/shot-ukulele.webp",
+      links: [{ text: "Open app", href: "https://ukulele-songbook.vercel.app" }],
+      privateCode: true,
+    },
+    {
+      name: "Name That LLM",
+      summary: "Paste a text and it guesses which of 18 AI models wrote it. This is the version that runs on just a MacBook, with no fine-tuning, from my Kaggle entry.",
+      outcome: "Names the exact model 41% of the time; guessing gets under 6%.",
+      image: "/desk/shot-llm.webp",
+      links: [
+        { text: "Try it", href: "https://name-that-llm.vercel.app" },
+        { text: "Competition", href: "https://www.kaggle.com/competitions/name-that-llm" },
+      ],
+      privateCode: true,
+    },
+    {
+      name: "Smart Home",
+      summary: "One 3D model of my home that controls the lights, TVs, music, thermostat and vacuum, with its own voice assistant.",
+      outcome: "Runs on a Raspberry Pi wall screen, a Mac and an iPhone.",
+      privateCode: true,
+    },
+    {
+      name: "Quai",
+      summary: "An AI agent that reviews my portfolio every week and proposes what to buy.",
+      outcome: "It proposes, I decide: no trade goes through without my approval.",
+      privateCode: true,
+    },
+    {
+      name: "Wine Calculator",
+      summary: "Predicts whether my wife will like a new wine from its price, rating and taste profile.",
+      outcome: "Gives the odds before we buy the bottle.",
+      links: [{ text: "GitHub", href: "https://github.com/gabrielesansonc/wine" }],
+    },
+    {
+      name: "Beer Calculator",
+      summary: "Upload the beers you've rated and it predicts your score for the next one.",
+      outcome: "Shows why with charts and a map of your ratings by country.",
+      links: [{ text: "GitHub", href: "https://github.com/gabrielesansonc/beer" }],
+    },
+    {
+      name: "Galu Instagram Dashboard",
+      summary: "A dashboard of the numbers behind Galu's Instagram page.",
+      outcome: "Groups reels by likes, comments and plays to show which ones took off.",
+      links: [{ text: "GitHub", href: "https://github.com/gabrielesansonc/insta_galulab" }],
+    },
+    {
+      name: "Penn State Coursework",
+      summary: "Regressions and clustering in R, and a semester of C++ homework and projects.",
+      outcome: "My first analytics course and my first programming course.",
+      links: [
+        { text: "R", href: "https://github.com/gabrielesansonc/IE330EngineeringAnalytics" },
+        { text: "C++", href: "https://github.com/gabrielesansonc/CMPSC201ProgrammingForEngineers" },
+      ],
+    },
+  ],
   about: {
     description: `
       I'm a Data Scientist who loves digging into data to uncover cool insights. Whether it's for work, personal projects, or just out of curiosity. I enjoy using my skills to solve problems and make sense of the world around me.

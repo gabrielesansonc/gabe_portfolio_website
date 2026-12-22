@@ -1,7 +1,7 @@
 // Renders the scroll-through desk as an HTML string.
 // Kept framework-free on purpose: Astro injects it with set:html, and the same
 // function can render a static preview outside Astro.
-import type { EducationProps, ExperienceProps, ProjectProps, SiteConfig, SiteContent } from "../types";
+import type { BoardProject, EducationProps, ExperienceProps, ProjectProps, SiteConfig, SiteContent } from "../types";
 
 export type SceneKind = "hero" | "card" | "screen" | "contact";
 
@@ -122,6 +122,29 @@ const cardScene = (
   <h2 class="desk-kicker">${esc(heading)}</h2>
   ${projects.map(projectStep).join("")}
   ${stepper(projects.length, heading)}
+</section>`;
+
+const boardCard = (p: BoardProject): string => `
+    <li class="board-card">
+      ${p.image ? `<img src="${esc(p.image)}" width="720" height="480" alt="Screenshot of ${esc(p.name)}" loading="lazy" decoding="async" />` : ""}
+      <h3>${esc(p.name)}</h3>
+      <p>${esc(p.summary)}</p>
+      <p class="board-outcome"><span>${esc(p.outcome)}</span></p>
+      <div class="board-links">${(p.links ?? [])
+        .map((l) => `<a href="${esc(l.href)}" target="_blank" rel="noopener" aria-label="${esc(`${p.name}: ${l.text}`)}">${esc(l.text)}${ext}</a>`)
+        .join("")}${p.privateCode ? `<span>Private code</span>` : ""}</div>
+    </li>`;
+
+// Past the end of the desk. In 3D it stays hidden until the visitor scrolls
+// on from the last stop or taps the notebook; in the text view it's a section.
+const boardPanel = (projects: BoardProject[]): string => `
+<section class="desk-board" id="more" aria-labelledby="more-title">
+  <header class="board-head">
+    <h2 id="more-title" tabindex="-1">Everything else I've built</h2>
+    <button class="board-close" type="button">Back to the desk</button>
+  </header>
+  <ul class="board-cards">${projects.map(boardCard).join("")}
+  </ul>
 </section>`;
 
 export function buildScenes(content: SiteContent): DeskScene[] {
@@ -338,6 +361,7 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
   <ul class="desk-social">${config.socialLinks
     .map((l) => `<li><a href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.text)}</a></li>`)
     .join("")}</ul>
+  ${content.moreProjects?.length ? `<a class="desk-more" href="#more">See everything else I've built</a>` : ""}
   <p class="desk-foot">© ${new Date().getFullYear()} ${esc(config.author)}</p>
 </section>`;
 
@@ -367,6 +391,7 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
       ${phonePanel}
       ${eduPanel}
       ${contactPanel}
+      ${content.moreProjects?.length ? `<div class="desk-pull" aria-hidden="true"><span>Keep scrolling</span><i></i></div>${boardPanel(content.moreProjects)}` : ""}
     </div>
   </div>
 </div>`;

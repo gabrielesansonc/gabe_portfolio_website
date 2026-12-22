@@ -54,6 +54,8 @@ export interface Frame {
   scrolling: boolean;
   /** Seconds into the opening coffee shot; missing or >= INTRO_LEN when it's over. */
   intro?: number;
+  /** How far the camera has turned to the cork board on the side wall (0 to 1). */
+  board?: number;
 }
 type Shot = {
   focus: THREE.Vector3;
@@ -221,6 +223,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   const loader = new THREE.TextureLoader();
   const texture = (url: string) => loader.loadAsync(url).catch(() => null);
   const portrait = texture(opts.goatSrc);
+  const cork = texture("/desk/cork.webp");
   const ballMaps = Promise.all([texture("/desk/ball-trionda.webp"), texture("/desk/ball-trionda-bump.webp")]);
   const loadImg = (src: string) =>
     new Promise<HTMLImageElement | null>((resolve) => {
@@ -641,13 +644,16 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     box(0.008, 0.018, 0.273, cover, V(-0.099, 0.009, 0)),
     box(0.009, 0.002, 0.275, std("#eba733"), V(0.075, 0.018, 0)),
   );
-  scene.add(notebook);
+  const jotter = new THREE.Group();
+  jotter.add(notebook);
+  scene.add(jotter);
 
   const caseM = mesh(new THREE.CapsuleGeometry(0.024, 0.11, 6, 16), std("#18191b", 0.5));
   caseM.rotation.set(0, 0.08, Math.PI / 2);
   caseM.scale.set(1, 1, 0.75);
   caseM.position.set(-0.55, TOP + 0.034, 0.16);
-  scene.add(caseM);
+  jotter.add(caseM);
+  pick("board", jotter);
 
   const bottle = new THREE.Group();
   bottle.position.set(-0.72, TOP, -0.29);
@@ -993,6 +999,44 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   picLight.target.position.copy(diplomaCenter);
   scene.add(picLight, picLight.target);
 
+  // ---------- Cork board on the side wall ----------
+  // Out of sight from every stop. The camera only turns to it when the visitor
+  // scrolls on past the end; the readable cards are HTML laid over it.
+  const BOARD = { x: -1.87, y: 1.42, z: 2, w: 2.3, h: 1.4 };
+  const corkTex = await cork;
+  if (corkTex) {
+    corkTex.colorSpace = THREE.SRGBColorSpace;
+    corkTex.wrapS = corkTex.wrapT = THREE.RepeatWrapping;
+    corkTex.repeat.set(4, (4 * BOARD.h) / BOARD.w);
+    corkTex.anisotropy = 8;
+  }
+  const board = new THREE.Group();
+  board.position.set(BOARD.x, BOARD.y, BOARD.z);
+  board.rotation.y = Math.PI / 2;
+  // Unlit, so it matches the HTML cork it fades into.
+  const flat = (color: string, map: THREE.Texture | null = null) => new THREE.MeshBasicMaterial({ color, map, toneMapped: false });
+  board.add(new THREE.Mesh(new THREE.PlaneGeometry(BOARD.w, BOARD.h), flat(corkTex ? "#ffffff" : "#c49462", corkTex)));
+  const boardWood = flat("#5a3a22");
+  for (const sign of [-1, 1]) {
+    board.add(box(BOARD.w + 0.1, 0.05, 0.04, boardWood, V(0, sign * (BOARD.h / 2 + 0.02), 0.01)));
+    board.add(box(0.05, BOARD.h + 0.09, 0.04, boardWood, V(sign * (BOARD.w / 2 + 0.02), 0, 0.01)));
+  }
+  const paper = flat("#fbf8f1");
+  const pins = [BRAND.blue, BRAND.orange, BRAND.yellow, BRAND.lime].map((c) => flat(c));
+  for (let i = 0; i < 12; i++) {
+    const tall = i < 4;
+    const note = new THREE.Group();
+    note.position.set(((i % 4) - 1.5) * 0.42, tall ? 0.24 : i < 8 ? -0.12 : -0.4, 0.004);
+    note.rotation.z = Math.sin(i * 5.3) * 0.035;
+    note.add(new THREE.Mesh(new THREE.PlaneGeometry(0.36, tall ? 0.38 : 0.22), paper));
+    const pin = new THREE.Mesh(new THREE.SphereGeometry(0.011, 14, 10), pins[i % 4]);
+    pin.position.set(0, tall ? 0.175 : 0.095, 0.008);
+    note.add(pin);
+    board.add(note);
+  }
+  board.visible = false;
+  scene.add(board);
+
   // ---------- Dust in the light ----------
   let dust: THREE.Points | null = null;
   const dustBase: number[] = [];
@@ -1215,6 +1259,17 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     };
   }
 
+  /** Swing from wherever the camera is round to the cork board. */
+  function turnToBoard(p: Pose, k: number) {
+    const tan = Math.tan(THREE.MathUtils.degToRad(baseFov / 2));
+    // Close enough that cork fills the window from edge to edge.
+    const d = Math.min(BOARD.h / 2 / tan, BOARD.w / 2 / (tan * camera.aspect)) * 0.96;
+    p.pos.lerp(V(BOARD.x + d, BOARD.y, BOARD.z), k);
+    p.target.lerp(V(BOARD.x, BOARD.y, BOARD.z), k);
+    p.ox *= 1 - k;
+    p.oy *= 1 - k;
+  }
+
   function applyPose(p: Pose) {
     camera.position.copy(p.pos);
     camera.lookAt(p.target);
@@ -1366,6 +1421,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       p.ox *= ir.blend;
       p.oy *= ir.blend;
     }
+    board.visible = !!f.board;
+    if (f.board) turnToBoard(p, f.board);
     const fovNow = baseFov + arc * 5 + ir.fov;
     if (Math.abs(camera.fov - fovNow) > 0.01) {
       camera.fov = fovNow;

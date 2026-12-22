@@ -1113,3 +1113,273 @@ html:not(.desk-js) .desk-screen {
     background: linear-gradient(0deg, #08152b 25%, #08152be6 53%, transparent 100%);
   }
 }
+
+/* ---------- The hidden cork board ---------- */
+/* On html only: a second scroll container on body would unstick the stage. */
+html.desk-hold {
+  overflow: hidden;
+}
+.desk-board {
+  background: #c49462 url("/desk/cork.webp") 0 0 / 420px;
+  color: #0a192f;
+}
+.board-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  max-width: 1320px;
+  margin: 0 auto 30px;
+}
+.board-head h2 {
+  margin: 0;
+  padding: 10px 20px 12px;
+  background: #0a192f;
+  color: #fff;
+  border-radius: 4px;
+  font-family: var(--font-display);
+  font-size: clamp(24px, 2.8vw, 38px);
+  line-height: 1.1;
+  letter-spacing: -0.5px;
+  box-shadow: 0 6px 16px rgba(58, 32, 12, 0.35);
+}
+.board-head h2:focus {
+  outline: none;
+}
+.board-close {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: #0a192f;
+  color: #fff;
+  font: 600 14px/1 var(--font-sans);
+  cursor: pointer;
+}
+.board-close:hover {
+  background: #21467e;
+}
+html:not(.desk-js) .board-close {
+  display: none;
+}
+.board-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 264px), 1fr));
+  align-items: start;
+  gap: 34px 28px;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+}
+.board-card {
+  --pin: #2b6af5;
+  --tilt: -0.9deg;
+  position: relative;
+  padding: 24px 18px 16px;
+  background: #fbf8f1;
+  border-radius: 3px;
+  box-shadow:
+    0 1px 2px rgba(58, 32, 12, 0.4),
+    0 10px 22px rgba(58, 32, 12, 0.32);
+  transform: rotate(var(--tilt));
+}
+.board-card:nth-child(4n + 2) {
+  --pin: #ff7400;
+  --tilt: 0.7deg;
+}
+.board-card:nth-child(4n + 3) {
+  --pin: #ffe600;
+  --tilt: -0.4deg;
+}
+.board-card:nth-child(4n) {
+  --pin: #9fd800;
+  --tilt: 1.1deg;
+}
+.board-card:nth-child(n + 5) {
+  --tilt: 0.6deg;
+}
+.board-card:nth-child(3n + 6) {
+  --tilt: -0.8deg;
+}
+/* Four columns: a picture card among the text ones takes two rows, so no hole opens beside it. */
+@media (min-width: 1240px) {
+  .board-card:nth-child(n + 5):has(img) {
+    grid-row: span 2;
+  }
+}
+.board-card::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: -7px;
+  left: calc(50% - 9px);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.85), transparent 32%), var(--pin);
+  box-shadow: 2px 6px 5px rgba(40, 20, 6, 0.42);
+}
+.desk .board-card img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  margin: 0 0 14px;
+  border: 1px solid rgba(10, 25, 47, 0.14);
+}
+.board-card h3 {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 21px;
+  line-height: 1.15;
+}
+.board-card p {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #33415a;
+}
+.board-card .board-outcome {
+  font-weight: 600;
+  color: #0a192f;
+}
+/* A highlighter stroke over the result. */
+.board-outcome span {
+  padding: 1px 4px;
+  margin-left: -4px;
+  background: #ffec5c;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.board-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 18px;
+  font-size: 14px;
+}
+.desk .board-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  color: #1a4fc4;
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+.board-links span {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  color: #5d6880;
+}
+.desk .desk-board a:focus-visible,
+.desk .desk-board button:focus-visible {
+  outline-color: #0a192f;
+}
+html:not(.desk-js) .desk-board {
+  padding: 48px 20px 56px;
+  scroll-margin-top: 64px;
+}
+
+.desk-js .desk-board {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 84px clamp(16px, 4vw, 56px) 56px;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.35s ease,
+    visibility 0.35s;
+}
+.desk-js .desk-board.is-open {
+  opacity: 1;
+  visibility: visible;
+}
+.desk-js .desk.is-board .desk-utils {
+  visibility: hidden;
+}
+
+/* What you feel when you scroll on past the end. */
+.desk-pull {
+  display: none;
+}
+.desk-js .desk-pull {
+  display: grid;
+  gap: 9px;
+  position: absolute;
+  z-index: 9;
+  left: 50%;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  padding: 12px 20px 13px;
+  border-radius: 14px;
+  background: #0a192f;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 12px);
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+.desk-js .desk-pull.is-on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.desk-pull i {
+  display: block;
+  width: 116px;
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #ffe600, #ff7400) no-repeat 0 0 / calc(var(--pull, 0) * 100%) 100% rgba(255, 255, 255, 0.18);
+}
+/* Keyboard and screen reader way in; it only shows when focused. */
+.desk-more {
+  display: inline-block;
+  margin-top: 18px;
+  font-size: 14px;
+}
+.desk-js .desk-more:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+html:not(.desk-js) .desk-more {
+  display: none;
+}
+@media (max-width: 759px), (max-aspect-ratio: 9/10) {
+  .desk-js .desk-board {
+    padding-top: 74px;
+    padding-bottom: 104px;
+  }
+  /* Always in reach: the board is a long scroll on a phone. */
+  .desk-js .board-close {
+    position: fixed;
+    z-index: 2;
+    left: 50%;
+    bottom: max(18px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    box-shadow: 0 6px 18px rgba(40, 20, 6, 0.5);
+  }
+  .board-cards {
+    gap: 28px 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .desk-js .desk-board,
+  .desk-js .desk-pull {
+    transition: none;
+  }
+}
