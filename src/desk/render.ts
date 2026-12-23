@@ -268,6 +268,12 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
     <defs>
       <clipPath id="chemex-bulb"><path d="M54 80 C40 94 22 112 22 132 C22 152 40 164 60 164 C80 164 98 152 98 132 C98 112 80 94 66 80 Z" /></clipPath>
       <clipPath id="chemex-cone"><path d="M34 12 L60 70 L86 12 Z" /></clipPath>
+      <linearGradient id="chemex-wood" x1="0" x2="1" y1="0" y2="0">
+        <stop offset="0" stop-color="#7f4a21" />
+        <stop offset="0.38" stop-color="#c58548" />
+        <stop offset="0.55" stop-color="#b8763d" />
+        <stop offset="1" stop-color="#74431d" />
+      </linearGradient>
     </defs>
     <path class="cx-filter" d="M30 6 L60 72 L90 6 Z" />
     <g clip-path="url(#chemex-cone)">
@@ -282,10 +288,12 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
     <circle class="cx-drip cx-drip--3" cx="60" cy="80" r="1.9" />
     <path class="cx-glass" d="M24 10 L54 80 C40 94 22 112 22 132 C22 152 40 164 60 164 C80 164 98 152 98 132 C98 112 80 94 66 80 L96 10" />
     <path class="cx-glass" d="M24 10 C20 8 18 6 17 4" />
-    <path class="cx-collar" d="M44 62 L76 62 L66 80 L78 100 L42 100 L54 80 Z" />
-    <path class="cx-tie" d="M53 80 L67 80" />
-    <path class="cx-tie" d="M63 81 L66 90" />
-    <circle class="cx-bead" cx="66" cy="93" r="3.4" />
+    <path class="cx-collar" d="M40.5 57.0 L41.6 58.1 42.4 59.1 43.2 60.2 43.9 61.3 44.5 62.3 45.0 63.4 45.5 64.5 46.0 65.6 46.4 66.6 46.9 67.7 47.3 68.8 47.8 69.8 48.3 70.9 48.7 72.0 49.2 73.0 49.6 74.1 50.1 75.2 50.5 76.2 51.0 77.3 51.4 78.4 51.4 79.5 50.9 80.5 50.0 81.6 48.9 82.7 47.9 83.7 46.8 84.8 45.8 85.9 44.8 86.9 43.8 88.0 42.8 89.1 41.7 90.2 40.7 91.2 39.6 92.3 38.4 93.4 37.2 94.4 35.7 95.5 Q60 97.9 84.3 95.5 L84.3 95.5 82.8 94.4 81.6 93.4 80.4 92.3 79.3 91.2 78.3 90.2 77.2 89.1 76.2 88.0 75.2 86.9 74.2 85.9 73.2 84.8 72.1 83.7 71.1 82.7 70.0 81.6 69.1 80.5 68.6 79.5 68.6 78.4 69.0 77.3 69.5 76.2 69.9 75.2 70.4 74.1 70.8 73.0 71.3 72.0 71.7 70.9 72.2 69.8 72.7 68.8 73.1 67.7 73.6 66.6 74.0 65.6 74.5 64.5 75.0 63.4 75.5 62.3 76.1 61.3 76.8 60.2 77.6 59.1 78.4 58.1 79.5 57.0 Q60 59.2 40.5 57.0 Z" />
+    <path class="cx-grain" d="M47 60.5 Q51.5 69 54.5 78 M53 59.5 Q55.5 68 57.4 78.5 M66.5 60 Q65 69 63 78.5 M46 91.5 Q50.5 86.5 55 82.5 M73.5 91 Q69 86.5 65 82.5" />
+    <path class="cx-seam" d="M60 59.2 L60 97.6" />
+    <path class="cx-tie" d="M50.4 79.3 Q60 83.2 69.6 79.3" />
+    <path class="cx-cord" d="M62.6 81.4 C61.8 84.5 63.8 86.5 63.4 89.6 M62.6 81.4 C64.6 83.6 66.2 85.4 65.9 88.8" />
+    <circle class="cx-bead" cx="64.4" cy="91.6" r="3.1" />
     <path class="cx-steam" d="M52 2 C48 -6 56 -10 52 -18" />
     <path class="cx-steam cx-steam--2" d="M66 2 C62 -6 70 -10 66 -18" />
   </svg>

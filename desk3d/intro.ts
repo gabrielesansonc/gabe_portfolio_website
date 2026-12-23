@@ -111,8 +111,18 @@ export function makeMug() {
   return cup;
 }
 
+// Outer radius of the glass at height y, read off its outline.
+function rimAt(outline: THREE.Vector2[], y: number) {
+  for (let i = 1; i < outline.length; i++) {
+    const a = outline[i - 1],
+      b = outline[i];
+    if ((a.y - y) * (b.y - y) <= 0 && a.y !== b.y) return a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y);
+  }
+  return 0;
+}
+
 // A Chemex: hourglass glass carafe with a wooden collar and leather tie,
-// still holding the brew in its lower bulb. It pours from the channel in the rim.
+// full of black coffee. It pours from the channel in the rim.
 function makeChemex() {
   const chemex = new THREE.Group();
   // Real clear glass: light passes through and bends (transmission with a
@@ -133,7 +143,34 @@ function makeChemex() {
   });
   const wood = new THREE.MeshStandardMaterial({ color: "#7a4520", roughness: 0.7, side: THREE.DoubleSide });
   const leather = new THREE.MeshStandardMaterial({ color: "#5a3119", roughness: 0.78 });
-  const brew = new THREE.MeshStandardMaterial({ color: "#3a1906", roughness: 0.14, envMapIntensity: 0.3 });
+  // Black coffee. The brew fills the whole inside of the glass, and a plane
+  // that stays level in the world cuts it, so the surface stays flat as the
+  // Chemex tilts and runs up the cone to the spout. Inside faces seen through
+  // the cut are shaded as that flat, glossy surface.
+  const plane = { value: new THREE.Vector4(0, 1, 0, 0.104) };
+  const brew = new THREE.MeshStandardMaterial({ color: "#0d0603", roughness: 0.06, envMapIntensity: 1.6, side: THREE.DoubleSide });
+  brew.onBeforeCompile = (sh) => {
+    sh.uniforms.liquidPlane = plane;
+    sh.vertexShader = sh.vertexShader.replace("void main() {", "varying vec3 vLiquid;\nvoid main() {\nvLiquid = position;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        "void main() {",
+        "uniform vec4 liquidPlane;\nvarying vec3 vLiquid;\nvoid main() {\nfloat liquidDepth = liquidPlane.w - dot(vLiquid, liquidPlane.xyz);\nif (liquidDepth < 0.0) discard;",
+      )
+      .replace(
+        "#include <normal_fragment_maps>",
+        "#include <normal_fragment_maps>\nif (!gl_FrontFacing) normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);",
+      )
+      .replace(
+        "#include <color_fragment>",
+        // A thin dark-amber line where the coffee meets the glass at its surface.
+        "#include <color_fragment>\nif (gl_FrontFacing) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.055, 0.012), 0.8 * (1.0 - smoothstep(0.0005, 0.0026, liquidDepth)));",
+      )
+      // The room mirrored in the surface comes back dimmer and warmer, as it
+      // does off a cup of black coffee.
+      .replace("#include <opaque_fragment>", "if (!gl_FrontFacing) outgoingLight *= vec3(0.3, 0.2, 0.13);\n#include <opaque_fragment>");
+  };
+  brew.customProgramCacheKey = () => "chemex-brew";
   // Smooth outer silhouette, then the same curve 2.5 mm inside, so the wall
   // has real thickness and its edges read as glass.
   const outline = new THREE.SplineCurve(
@@ -160,34 +197,30 @@ function makeChemex() {
   const shell = [...outline, ...inner, new THREE.Vector2(0, wall)].map((v) => [v.x, v.y]);
   const body = lathe(shell, glass);
   body.castShadow = false;
-  const liquid = lathe(
-    [
-      [0, 0.004],
-      [0.03, 0.005],
-      [0.052, 0.014],
-      [0.061, 0.032],
-      [0.061, 0.05],
-      [0.055, 0.06],
-      [0, 0.06],
-    ],
-    brew,
-  );
-  const collar = lathe(
-    [
-      [0.04, 0.078],
-      [0.0225, 0.107],
-      [0.0235, 0.113],
-      [0.043, 0.142],
-    ],
-    wood,
-  );
+  // The coffee hugs the inside of the glass, from the floor to the rim.
+  const skin = wall + 0.0004;
+  const brewProfile = outline.filter((pt) => pt.y > skin + 0.002 && pt.y < 0.196).map((pt) => [pt.x - skin, pt.y]);
+  const liquid = lathe([[0, skin], [0.028, skin + 0.0015], ...brewProfile, [0, 0.196]], brew);
+  liquid.castShadow = false;
+  // The wooden collar hugs the glass around the waist and flares a little at its ends.
+  const collarProfile: number[][] = [];
+  for (let i = 0; i <= 24; i++) {
+    const y = 0.087 + (0.05 * i) / 24;
+    const end = Math.max(0, Math.abs(i - 12) - 8) / 4;
+    collarProfile.push([rimAt(outline, y) + 0.0012 + 0.0028 * end * end, y]);
+  }
+  const collar = lathe(collarProfile, wood);
   const tie = new THREE.Mesh(new THREE.TorusGeometry(0.0238, 0.0017, 8, 48), leather);
   tie.rotation.x = Math.PI / 2;
   tie.position.y = 0.11;
-  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.0012, 0.0012, 0.014, 8), leather);
-  cord.position.set(0.012, 0.103, 0.021);
+  // The bead hangs from the knot in front of the lower half of the collar.
   const bead = new THREE.Mesh(new THREE.SphereGeometry(0.0046, 16, 12), wood);
-  bead.position.set(0.012, 0.094, 0.022);
+  bead.position.set(0.004, 0.0955, rimAt(outline, 0.0955) + 0.0062);
+  const knot = V(0.004, 0.109, 0.0246);
+  const drop = bead.position.clone().add(V(0, 0.004, 0)).sub(knot);
+  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.0011, 0.0011, drop.length(), 8), leather);
+  cord.position.copy(knot).addScaledVector(drop, 0.5);
+  cord.quaternion.setFromUnitVectors(V(0, 1, 0), drop.normalize());
   const rimCurve = new THREE.CatmullRomCurve3([V(-0.05, 0.172, 0), V(-0.058, 0.188, 0), V(-0.064, 0.199, 0)]);
   const channel = new THREE.Mesh(new THREE.TubeGeometry(rimCurve, 12, 0.0042, 12), glass);
   const mouth = new THREE.Object3D();
@@ -196,10 +229,52 @@ function makeChemex() {
   // A 6-cup Chemex dwarfs the mug, so it is shown a little smaller.
   const size = 0.78;
   chemex.scale.setScalar(size);
-  return { kettle: chemex, tip: mouth.position.clone().multiplyScalar(size), liquid };
+  // Volume below a level line at any tilt: the inside cut into columns
+  // across the tilt plane, each weighted by its depth front to back.
+  const cells: number[] = [];
+  for (let j = 0; j < 60; j++) {
+    const y = skin + ((0.196 - skin) * (j + 0.5)) / 60;
+    const r = rimAt(outline, y) - skin;
+    for (let i = 0; i < 40 && r > 0; i++) {
+      const x = -r + (2 * r * (i + 0.5)) / 40;
+      cells.push(x, y, 2 * Math.sqrt(Math.max(0, r * r - x * x)) * r);
+    }
+  }
+  let total = 0;
+  for (let k = 2; k < cells.length; k += 3) total += cells[k];
+  const below = (s: number, c: number, h: number) => {
+    let v = 0;
+    for (let k = 0; k < cells.length; k += 3) if (cells[k] * s + cells[k + 1] * c < h) v += cells[k + 2];
+    return v / total;
+  };
+  const brim = mouth.position.clone().add(V(0.0015, -0.004, 0));
+  return {
+    kettle: chemex,
+    tip: mouth.position.clone().multiplyScalar(size),
+    full: below(0, 1, 0.104),
+    // The share of the brew that stays in at this tilt: the rest runs out of the spout.
+    holds(tilt: number) {
+      const s = Math.sin(tilt),
+        c = Math.cos(tilt);
+      return below(s, c, brim.x * s + brim.y * c);
+    },
+    // Puts the surface where this share of the brew settles at this tilt.
+    settle(tilt: number, share: number) {
+      const s = Math.sin(tilt),
+        c = Math.cos(tilt);
+      let lo = -0.08,
+        hi = 0.22;
+      for (let i = 0; i < 16; i++) {
+        const mid = (lo + hi) / 2;
+        if (below(s, c, mid) < share) lo = mid;
+        else hi = mid;
+      }
+      plane.value.set(s, c, 0, (lo + hi) / 2);
+    },
+  };
 }
 
-// The crema, wake and reflections use the same impact point as the falling jet.
+// The wake, ripples and reflections use the same impact point as the falling jet.
 function makeCoffee() {
   const material = new THREE.ShaderMaterial({
     uniforms: { clock: { value: 0 }, flow: { value: 0 }, impact: { value: new THREE.Vector2() } },
@@ -225,17 +300,20 @@ function makeCoffee() {
         float r=length(p), d=length(dp);
         float a=2.6*r+clock*.52;
         vec2 swirl=mat2(cos(a),sin(a),-sin(a),cos(a))*p;
-        float grain=noise(swirl*55.);
-        float n=noise(swirl*4.)+.4*noise(swirl*13.)+.14*grain;
-        float foam=smoothstep(.82,1.08,r*.77+.51*n+flow*.27);
-        vec3 base=mix(vec3(.024,.006,.002),vec3(.27,.068,.009),n*.56);
-        vec3 c=mix(base,vec3(.81,.39,.095)*(.52+.48*grain),foam);
+        float n=noise(swirl*4.)+.4*noise(swirl*13.);
         float ripple=sin(d*39.-clock*21.+n*2.)*flow*exp(-d*1.4);
-        c*=.93+.25*ripple;
-        c*=1.-flow*.86*(1.-smoothstep(.05,.22,d));
-        c+=vec3(.92,.62,.32)*pow(max(0.,ripple),4.)*.9;
-        c+=vec3(.95,.76,.44)*smoothstep(.92,1.,r)*.6;
-        c+=vec3(.54,.6,.75)*smoothstep(.90,.99,1.-abs(p.y-.59+ripple*.22+p.x*.2))*smoothstep(.1,.55,-p.x)*.4;
+        // Black coffee: an almost black body that only shows what it reflects.
+        vec3 c=vec3(.0085,.0036,.0016)*(.8+.35*n);
+        // The room and the lamp, mirrored in the surface and broken by the ripples.
+        float sky=1.-smoothstep(0.,.95,length(p-vec2(-.25,.42)+ripple*.05));
+        c+=vec3(.035,.026,.02)*sky;
+        c+=vec3(.42,.36,.3)*smoothstep(.9,.99,1.-abs(p.y-.59+ripple*.05+p.x*.2))*smoothstep(.1,.55,-p.x)*.4;
+        c+=vec3(.5,.36,.22)*pow(max(0.,ripple),4.)*.3;
+        // Where the stream lands the coffee churns into tiny dark bubbles.
+        float churn=flow*(1.-smoothstep(.03,.17,d));
+        c=mix(c,vec3(.05,.022,.009)*(.5+noise(swirl*42.)),churn*.55);
+        // A thin dark-amber edge where it climbs the porcelain.
+        c+=vec3(.15,.055,.014)*smoothstep(.94,1.,r);
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -267,7 +345,7 @@ function makeSteam(phase: number) {
         float x=v.x-.5+(.04+y*.14)*sin(t)+.043*sin(2.1*t+phase);
         float width=.04+.11*y+.021*sin(t*1.3);
         float fog=exp(-x*x/(width*width));
-        float fade=sin(y*3.14159)*(.58+.4*sin(t*.8));
+        float fade=sin(y*3.14159)*(.58+.4*sin(t*.8))*smoothstep(.04,.3,y);
         gl_FragColor=vec4(vec3(1.,.93,.86),fog*fade*amount*.21);
         #include <colorspace_fragment>
       }`,
@@ -277,19 +355,29 @@ function makeSteam(phase: number) {
   return mesh;
 }
 
+// Chemex tilt in radians: at rest, as the coffee reaches the spout, at the end of the pour.
+const START = -0.05,
+  FIRST = 0.88,
+  LAST = 1.0;
+
 export function createIntro(scene: THREE.Scene, cup: THREE.Group, low: boolean) {
-  const { kettle, tip, liquid } = makeChemex();
+  const { kettle, tip, full, holds, settle } = makeChemex();
   const coffee = makeCoffee();
   const steam = [0, 2.1, 4.2].map(makeSteam);
   const key = new THREE.PointLight("#ffb45f", 0, 0.52, 1.65);
   const home = cup.position.clone();
   key.position.copy(home).add(V(-0.095, 0.14, -0.055));
+  // The same black coffee in the air: dark and glossy, with a thin amber
+  // edge where the light gets through the jet.
   const streamMat = new THREE.MeshPhysicalMaterial({
-    color: "#91410f",
-    roughness: 0.115,
-    clearcoat: 0.9,
-    metalness: 0.12,
-    envMapIntensity: 1.95,
+    color: "#120603",
+    roughness: 0.1,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.08,
+    sheen: 1,
+    sheenColor: new THREE.Color("#5a2208"),
+    sheenRoughness: 0.4,
+    envMapIntensity: 0.7,
   });
   // A mutable tube, sampled at equal intervals of flight time. A free jet
   // narrows as it accelerates. The last bit of liquid falls off the spout.
@@ -324,10 +412,14 @@ export function createIntro(scene: THREE.Scene, cup: THREE.Group, low: boolean) 
 
   function pour(t: number) {
     const enter = ease(0.62, 1.6, t) * (1 - ease(4.29, 5.24, t));
-    const tilt = ease(1.13, 1.72, t) * (1 - ease(4.08, 4.54, t));
+    // Tipped until the coffee reaches the spout as the stream starts, then
+    // a little further as it drains, so it keeps running, then set upright.
+    const lean = (t: number) => START + (FIRST - START) * ease(1.13, 1.62, t) + (LAST - FIRST) * THREE.MathUtils.clamp((t - 1.62) / 2.44, 0, 1);
+    const tilt = START + (lean(t) - START) * (1 - ease(4.08, 4.54, t));
     kettle.visible = enter > 0;
-    kettle.rotation.z = 1.02 * tilt - 0.05;
-    liquid.scale.y = 1 - 0.62 * ease(1.6, 4.2, t);
+    kettle.rotation.z = tilt;
+    // Whatever rises past the spout has poured out; the rest settles level.
+    settle(tilt, Math.min(full, holds(lean(Math.min(t, 4.06)))));
     head.set(0.012 + 0.006 * Math.sin(t * 4), 0.151 + 0.012 * Math.sin(t * 2), 0.004 * Math.cos(t * 3));
     head.x += 0.25 * (1 - enter);
     head.y += 0.15 * (1 - enter);

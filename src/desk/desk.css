@@ -230,20 +230,38 @@ body {
   transform: scaleY(calc(0.06 + 0.94 * var(--p)));
   transition: transform 0.5s ease;
 }
+/* The wooden collar: two halves hugging the glass waist, tied with leather. */
 .cx-collar {
-  fill: #b8763d;
-  stroke: #8a5428;
-  stroke-width: 1;
+  fill: url(#chemex-wood);
+  stroke: #6e3f1b;
+  stroke-width: 0.9;
   stroke-linejoin: round;
 }
+.cx-grain {
+  fill: none;
+  stroke: rgba(96, 54, 22, 0.45);
+  stroke-width: 0.6;
+  stroke-linecap: round;
+}
+.cx-seam {
+  stroke: rgba(70, 38, 14, 0.55);
+  stroke-width: 0.7;
+}
 .cx-tie {
-  stroke: #4a2814;
-  stroke-width: 2.2;
+  fill: none;
+  stroke: #3f2210;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+.cx-cord {
+  fill: none;
+  stroke: #3f2210;
+  stroke-width: 1.2;
   stroke-linecap: round;
 }
 .cx-bead {
-  fill: #c98a4c;
-  stroke: #8a5428;
+  fill: #d0935a;
+  stroke: #7a4720;
   stroke-width: 0.8;
 }
 .cx-drip {
