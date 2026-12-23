@@ -320,6 +320,13 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
   <h1>${esc(hero.name)}</h1>
   <p class="desk-role">${esc(hero.specialty)}</p>
   <a class="desk-cue" href="#about" data-goto="about">Scroll to start</a>
+  <div class="hero-more">
+    <a class="desk-btn" href="mailto:${esc(hero.email)}">Get in touch</a>
+    ${config.socialLinks
+      .slice(0, 2)
+      .map((l) => `<a class="desk-btn desk-btn--ghost" href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.text)}${ext}</a>`)
+      .join("")}
+  </div>
 </section>`;
 
   const summaryLines = hero.summary
@@ -378,7 +385,7 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
   <ul class="desk-edu">${edu
     .map(
       (e) => `
-    <li><span class="edu-school">${esc(e.school)}</span><span class="edu-degree">${esc(e.degree)}, ${esc(e.field)}</span><span class="edu-years">${esc(e.startDate ?? e.startYear)} to ${esc(e.endDate ?? e.endYear)}${e.gpa ? ` · GPA ${esc(e.gpa)}` : ""}</span></li>`,
+    <li><span class="edu-school">${esc(e.school)}</span><span class="edu-degree">${esc(e.degree)}, ${esc(e.field)}</span><span class="edu-years">${esc(e.startDate ?? e.startYear)} to ${esc(e.endDate ?? e.endYear)}${e.gpa ? ` · GPA ${esc(e.gpa)}` : ""}</span>${e.location ? `<span class="edu-place">${esc(e.location)}</span>` : ""}</li>`,
     )
     .join("")}
   </ul>
@@ -391,6 +398,7 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
   <h2 class="desk-title">Let's talk data.</h2>
   <p class="desk-text">${esc(summaryLines[0] ?? "")}</p>
   <a class="desk-btn" href="mailto:${esc(hero.email)}">Get in touch</a>
+  <p class="desk-mail"><a href="mailto:${esc(hero.email)}">${esc(hero.email)}</a></p>
   <ul class="desk-social">${config.socialLinks
     .map((l) => `<li><a href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.text)}</a></li>`)
     .join("")}</ul>
