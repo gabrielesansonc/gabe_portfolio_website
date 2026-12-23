@@ -452,7 +452,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
   // Experience is one long document on one monitor (scrolled by the page) and
   // the list of jobs on the other, with the job you're reading lit up.
   const maxTex = Math.min(8192, renderer.capabilities.maxTextureSize || 4096);
-  const docs: Partial<Record<"wide" | "tall", { tex: THREE.Texture; doc: XpDoc; view: number; top: number }>> = {};
+  const docs: Partial<Record<"wide" | "tall", { tex: THREE.Texture; doc: XpDoc; view: number; maxOff: number; top: number }>> = {};
   function docFor(kind: "wide" | "tall") {
     const have = docs[kind];
     if (have) return have;
@@ -462,7 +462,12 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     const doc = paintXpDoc(jobs, c.c.width, c.c.height - headerH, kind === "tall", accentHex, maxTex);
     const tex = texFrom(doc.c);
     tex.generateMipmaps = true;
-    const made = { tex, doc, view: Math.min(1, (c.c.height - headerH) / doc.c.height), top: headerH / c.c.height };
+    const view = Math.min(1, (c.c.height - headerH) / doc.c.height);
+    // Stop scrolling once the last job's heading reaches the top of the screen,
+    // so it never scrolls off and leaves the screen half empty.
+    const last = doc.starts[doc.starts.length - 1] ?? 0;
+    const maxOff = Math.max(0, Math.min(1 - view, last / doc.c.height - view * 0.04));
+    const made = { tex, doc, view, maxOff, top: headerH / c.c.height };
     docs[kind] = made;
     return made;
   }
@@ -1227,7 +1232,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       dir: V(0, 0, 1),
       halfW: 0.215,
       halfH: 0.165,
-      via: [V(-0.2, 1.3, 0.7)],
+      // Up and well back from the monitors, so the way up from the phone shows the desk, not a monitor stand.
+      via: [V(-0.2, 1.34, 0.9), V(-0.12, 1.6, 1.2)],
       accent: BRAND.lime,
     },
     contact: {
@@ -1323,6 +1329,23 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     return first.slerp(mid.slerp(quatOf(b), t), t);
   }
 
+  // Where the camera backs off to between the diplomas and the board: the desk,
+  // the diplomas and the near edge of the board are all in view from here.
+  const BACK_OFF = V(0.5, 1.9, 2.45);
+  const backOffQuat = new THREE.Quaternion().setFromRotationMatrix(
+    lookM.lookAt(BACK_OFF, BACK_OFF.clone().add(V(-Math.sin(0.4), -0.3, -Math.cos(0.4))), UP),
+  );
+  const SWING = [0.42, 0.8];
+  /** Curve parameter (back-off point at 1/3, in front of the board at 2/3) for the flight's progress. */
+  const legs = (t: number) =>
+    t < SWING[0] ? (t / SWING[0]) / 3 : t < SWING[1] ? (1 + (t - SWING[0]) / (SWING[1] - SWING[0])) / 3 : (2 + (t - SWING[1]) / (1 - SWING[1])) / 3;
+  /** Turn toward the room as it backs off, swing onto the board, and be square to it before the last stretch. */
+  function swingToBoard(a: Pose, b: Pose, t: number): THREE.Quaternion {
+    const s = THREE.MathUtils.smoothstep;
+    if (t < SWING[0]) return quatOf(a).slerp(backOffQuat, s(t, 0, SWING[0]));
+    return backOffQuat.clone().slerp(quatOf(b), s(t, SWING[0], SWING[1]));
+  }
+
   const fromDesk = (i: number) => sceneIds[i] === "finance" || sceneIds[i] === "projects";
   const curveCache = new Map<string, THREE.CatmullRomCurve3>();
   function travel(ia: number, ib: number, t: number, time: number): Pose {
@@ -1330,8 +1353,10 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     if (ia === ib || t <= 0) return a;
     const b = poseFor(ib, time);
     if (t >= 1) return b;
-    // From the diplomas to the board: step back into the room while turning left to the side wall.
-    const via = ib === boardIdx && !fromDesk(ia) ? [a.pos.clone().lerp(b.pos, 0.5).add(V(0.35, 0, 0.35))] : (shotList[ib].via ?? []);
+    // From the diplomas to the board: back off into the room with the desk and
+    // the diplomas in view, swing left onto the board, then come straight in.
+    const intoBoard = ib === boardIdx && !fromDesk(ia);
+    const via = intoBoard ? [BACK_OFF.clone(), b.pos.clone().add(V(Math.min(0.45, b.pos.x - BOARD.x), 0, 0))] : (shotList[ib].via ?? []);
     const key = `${ia}-${ib}`;
     let curve = curveCache.get(key);
     if (!curve) {
@@ -1341,15 +1366,24 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       // Only the orbit and diploma positions vary between layout changes.
       curve.points[0].copy(a.pos);
       curve.points[curve.points.length - 1].copy(b.pos);
+      if (intoBoard) curve.points[2].copy(via[1]);
       curve.updateArcLengths();
     }
     const tt = t;
+    // Into the board the legs are timed, not spread by length: the long
+    // back-off is over by the time the swing starts.
+    const pos = intoBoard ? curve.getPoint(legs(tt)) : curve.getPointAt(tt);
     return {
-      pos: curve.getPointAt(tt),
-      target: a.target.clone().lerp(b.target, tt),
+      pos,
+      // Up from the phone the eyes stay on the desk until the camera is clear of the monitor stands.
+      target: a.target.clone().lerp(b.target, sceneIds[ia] === "finance" ? tt * tt : tt),
       ox: THREE.MathUtils.lerp(a.ox, b.ox, tt),
       oy: THREE.MathUtils.lerp(a.oy, b.oy, tt),
-      quat: ia === boardIdx || ib === boardIdx ? turnHead(a, b, ib === boardIdx && fromDesk(ia), tt, ib === boardIdx) : undefined,
+      quat: intoBoard
+        ? swingToBoard(a, b, tt)
+        : ia === boardIdx || ib === boardIdx
+          ? turnHead(a, b, ib === boardIdx && fromDesk(ia), tt, ib === boardIdx)
+          : undefined,
     };
   }
 
@@ -1577,7 +1611,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       const d = docFor(compactMode ? "tall" : "wide");
       let prog = 0;
       if (f.ia === xpIdx) prog = f.t === 0 ? f.hold : 1;
-      const offT = smooth01(0.06, 0.94, prog) * Math.max(0, 1 - d.view);
+      const offT = smooth01(0.06, 0.94, prog) * d.maxOff;
       // Page progress is already smoothed by the camera controller.
       xpOff = offT;
       (compactMode ? pMat : cMat).uniforms.uDocOff.value = xpOff;
@@ -1600,10 +1634,11 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
 
     // The about card rises out of the photo frame while you're at that stop.
     let avT = 0;
-    if (f.ia === aboutIdx) avT = f.t === 0 ? 1 : 1 - smooth01(0, 0.3, f.t);
+    // Leaving, it is gone well before the experience text wipes in on the monitors.
+    if (f.ia === aboutIdx) avT = f.t === 0 ? 1 : 1 - smooth01(0, 0.12, f.t);
     if (f.ib === aboutIdx && f.ia !== aboutIdx) avT = smooth01(0.6, 0.95, f.t);
     if (!landed) avT = 0;
-    aboutVis += (avT - aboutVis) * (f.reduced ? 1 : 1 - Math.exp(-dt * 6));
+    aboutVis += (avT - aboutVis) * (f.reduced ? 1 : 1 - Math.exp(-dt * (avT < aboutVis ? 14 : 6)));
     aboutCard.visible = aboutVis > 0.01;
     if (aboutCard.visible) {
       const e = 1 - Math.pow(1 - Math.min(1, aboutVis * 1.2), 3);
@@ -1728,7 +1763,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       lens.enabled = introT < 7.6;
       if (lens.enabled) {
         lens.uniforms.depthMap.value = composer.readBuffer.depthTexture;
-        lens.uniforms.focus.value = camera.position.distanceTo(cup.position) - 0.03;
+        lens.uniforms.focus.value = camera.position.distanceTo(cup.position) - 0.03 + ir.focusPad;
         const strength = 0.014 * (1 - smooth01(5.85, 7.6, introT));
         lens.uniforms.blur.value.set(strength / camera.aspect, strength);
       }

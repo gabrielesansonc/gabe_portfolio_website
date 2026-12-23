@@ -401,7 +401,9 @@ export function createIntro(scene: THREE.Scene, cup: THREE.Group, low: boolean) 
   let level = 0.058;
   const end = V(0, 0, 0);
   const head = V(0, 0, 0);
-  const out = { pos: V(0, 0, 0), target: V(0, 0, 0), blend: 1, fov: 0, neon: 1, screens: 1, dark: 0 };
+  const out = { pos: V(0, 0, 0), target: V(0, 0, 0), blend: 1, fov: 0, neon: 1, screens: 1, dark: 0, focusPad: 0 };
+  const wideAim = V(0, 0, 0);
+  const widePos = V(0, 0, 0);
   const uniforms = coffee.material.uniforms;
 
   function sync() {
@@ -504,7 +506,23 @@ export function createIntro(scene: THREE.Scene, cup: THREE.Group, low: boolean) 
         .set(Math.sin(theta) * radius, height - aim, Math.cos(theta) * radius)
         .multiplyScalar(fit)
         .add(out.target);
-      const lens = (29 + 6 * rise - 12 * overhead) * Math.min(1.55, fit);
+      let lens = (29 + 6 * rise - 12 * overhead) * Math.min(1.55, fit);
+      // On wide screens the close shot crops the tipped Chemex to a wooden
+      // collar over a black ball. While it pours, step back and frame the
+      // whole carafe, its glass and the coffee draining in it, with the
+      // stream and the mug. Portrait screens keep their shot.
+      const wide = reduced ? 0 : THREE.MathUtils.clamp((aspect - 0.8) / 0.4, 0, 1);
+      const show = wide * ease(0.75, 1.55, t) * (1 - ease(4.05, 4.95, t));
+      out.focusPad = 0;
+      if (show > 0) {
+        const view = -0.36 + 0.36 * ease(0.1, 5.9, t);
+        wideAim.copy(home).add(V(0.07, 0.118, 0));
+        widePos.set(Math.sin(view) * 0.43, 0.155, Math.cos(view) * 0.43).add(wideAim);
+        out.target.lerp(wideAim, show);
+        out.pos.lerp(widePos, show);
+        lens += (33 - lens) * show;
+        out.focusPad = 0.09 * show;
+      }
       out.fov = (lens - baseFov) * (1 - reveal);
       const move = reveal * (0.5 + 0.5 * reveal);
       out.pos.lerp(scrollPos, move);

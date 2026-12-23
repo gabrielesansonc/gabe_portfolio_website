@@ -87,14 +87,21 @@ body {
   font-size: 14px;
   text-decoration: none;
   color: var(--muted);
-  transition:
-    color 0.2s,
-    background 0.2s;
 }
-.desk-nav nav a:hover,
+/* The lit pill switches at once, so two never show lit while one fades.
+   Hover only tints the text, and only where there is a real pointer
+   (a tap on a phone would otherwise leave a second pill lit). */
 .desk-nav nav a.is-active {
   color: #fff;
   background: rgba(43, 106, 245, 0.25);
+}
+@media (hover: hover) {
+  .desk-nav nav a {
+    transition: color 0.2s;
+  }
+  .desk-nav nav a:hover {
+    color: #fff;
+  }
 }
 .desk-progress {
   position: absolute;
@@ -214,21 +221,28 @@ body {
   stroke-width: 1;
 }
 .cx-grounds {
-  fill: #4a2510;
+  fill: #2b170b;
 }
 .cx-water {
-  fill: rgba(150, 82, 34, 0.55);
+  fill: rgba(214, 232, 240, 0.2);
   transform-box: fill-box;
   transform-origin: 50% 100%;
   transform: scaleY(calc(1 - var(--p)));
   transition: transform 0.5s ease;
 }
 .cx-brew {
-  fill: #6b3410;
+  fill: url(#chemex-brew);
   transform-box: fill-box;
   transform-origin: 50% 100%;
   transform: scaleY(calc(0.06 + 0.94 * var(--p)));
   transition: transform 0.5s ease;
+}
+/* A faint reflection on the glass over the black coffee. */
+.cx-shine {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.2);
+  stroke-width: 2;
+  stroke-linecap: round;
 }
 /* The wooden collar: two halves hugging the glass waist, tied with leather. */
 .cx-collar {
@@ -265,7 +279,7 @@ body {
   stroke-width: 0.8;
 }
 .cx-drip {
-  fill: #8a4718;
+  fill: #24110a;
   opacity: 0;
   animation: cx-drip 1.1s cubic-bezier(0.55, 0, 0.9, 0.5) infinite;
 }

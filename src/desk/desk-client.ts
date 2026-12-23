@@ -438,8 +438,12 @@ function init() {
       lastHud = here;
       // The ball and the phone highlights aren't in the menu, so nothing lights up there.
       const id = navIds.has(scenes[here].id) ? scenes[here].id : "";
-      root!.querySelectorAll<HTMLElement>("[data-goto]").forEach((el) => {
-        el.classList.toggle("is-active", el.dataset.goto === id);
+      // Exactly one lit (or none): only the menu's own links, switched at once.
+      menu.querySelectorAll<HTMLElement>("[data-goto]").forEach((el) => {
+        const on = el.dataset.goto === id;
+        el.classList.toggle("is-active", on);
+        if (on) el.setAttribute("aria-current", "location");
+        else el.removeAttribute("aria-current");
       });
       // On a phone the menu is wider than the screen: keep the current stop in it.
       const item = menu.querySelector<HTMLElement>(".is-active");

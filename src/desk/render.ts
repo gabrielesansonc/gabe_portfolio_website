@@ -274,6 +274,12 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
         <stop offset="0.55" stop-color="#b8763d" />
         <stop offset="1" stop-color="#74431d" />
       </linearGradient>
+      <linearGradient id="chemex-brew" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0" stop-color="#5a2f12" />
+        <stop offset="0.035" stop-color="#1c0e06" />
+        <stop offset="0.4" stop-color="#0d0603" />
+        <stop offset="1" stop-color="#070302" />
+      </linearGradient>
     </defs>
     <path class="cx-filter" d="M30 6 L60 72 L90 6 Z" />
     <g clip-path="url(#chemex-cone)">
@@ -282,6 +288,7 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
     </g>
     <g clip-path="url(#chemex-bulb)">
       <rect class="cx-brew" x="10" y="84" width="100" height="82" />
+      <path class="cx-shine" d="M31 118 C27 130 30 145 41 154" />
     </g>
     <circle class="cx-drip" cx="60" cy="80" r="2.1" />
     <circle class="cx-drip cx-drip--2" cx="60" cy="80" r="1.7" />
@@ -304,8 +311,8 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
   const navTargets = [
     ["about", "About"],
     ["experience", "Experience"],
-    ["more", "Projects"],
     ["education", "Education"],
+    ["more", "Projects"],
     ["contact", "Contact"],
   ].filter(([id]) => has(id));
 
