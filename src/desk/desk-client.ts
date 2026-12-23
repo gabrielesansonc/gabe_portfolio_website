@@ -13,8 +13,8 @@ type State = { i: number; t: number; raw: number; hold: number };
 const TIPS: Record<string, string> = {
   about: "Framed photo · About me",
   experience: "Monitors · Experience",
-  projects: "Football · Football projects",
-  finance: "Phone · Finance projects",
+  projects: "Football · La Liga and EPL predictions",
+  finance: "Phone · Portfolio simulator",
   education: "Diplomas · Education",
   open: "Open the project",
   source: "See the code on GitHub",
@@ -436,15 +436,17 @@ function init() {
     }
     if (here !== lastHud) {
       lastHud = here;
-      let k = here;
-      while (k > 0 && !navIds.has(scenes[k].id)) k--;
+      // The ball and the phone highlights aren't in the menu, so nothing lights up there.
+      const id = navIds.has(scenes[here].id) ? scenes[here].id : "";
       root!.querySelectorAll<HTMLElement>("[data-goto]").forEach((el) => {
-        el.classList.toggle("is-active", el.dataset.goto === scenes[k].id);
+        el.classList.toggle("is-active", el.dataset.goto === id);
       });
       // On a phone the menu is wider than the screen: keep the current stop in it.
       const item = menu.querySelector<HTMLElement>(".is-active");
-      const left = item ? item.getBoundingClientRect().left - menu.getBoundingClientRect().left + menu.scrollLeft - (menu.clientWidth - item.offsetWidth) / 2 : 0;
-      menu.scrollTo({ left, behavior: reduced.matches ? "auto" : "smooth" });
+      if (item || here === 0) {
+        const left = item ? item.getBoundingClientRect().left - menu.getBoundingClientRect().left + menu.scrollLeft - (menu.clientWidth - item.offsetWidth) / 2 : 0;
+        menu.scrollTo({ left, behavior: reduced.matches ? "auto" : "smooth" });
+      }
       root!.dataset.stop = scenes[here].id;
       root!.querySelector<HTMLAnchorElement>(".desk-utils a")!.href = "?read#" + scenes[here].id;
     }

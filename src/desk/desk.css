@@ -1541,35 +1541,7 @@ html.on-board body {
   pointer-events: none;
 }
 
-/* The board's place in the menu: yellow, and it pops when you get there. */
-.desk-js .desk-nav .nav-all a {
-  white-space: nowrap;
-  color: #ffe600;
-}
-.desk-js .desk-nav .nav-all a:hover {
-  background: rgba(255, 230, 0, 0.16);
-}
-.desk-js .desk-nav .nav-all a.is-active {
-  background: #ffe600;
-  color: #0a192f;
-  font-weight: 600;
-  animation: nav-pop 0.6s cubic-bezier(0.2, 0.9, 0.3, 1);
-}
-@keyframes nav-pop {
-  0% {
-    transform: scale(0.8);
-  }
-  45% {
-    transform: scale(1.16);
-  }
-  75% {
-    transform: scale(0.97);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .desk-js .desk-nav .nav-all a.is-active {
-    animation: none;
-  }
   .desk-js .board-card,
   .desk-sheet::backdrop {
     transition: none;

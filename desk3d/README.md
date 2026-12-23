@@ -11,9 +11,13 @@ portfolio without downloading Three.js.
 
 ## The cork board
 
-"Everything I have built" is a stop between the phone and the diplomas. Its
-cards come from `moreProjects` and `projects` in `src/config/index.ts`: add one
-there and it gets pinned. `tag` is the short label on the small phone cards.
+"Everything I have built" is the last stop before contact, after the diplomas,
+and the menu's Projects link goes there. Its cards come from `moreProjects` and
+`projects` in `src/config/index.ts`: add one there and it gets pinned. `tag` is
+the short label on the small phone cards.
+
+The ball and the phone each pop up one highlight on the way down: the project
+with `deskSpot: "ball"` or `deskSpot: "phone"`. They aren't in the menu.
 
 The cards are ordinary HTML. `src/desk/paint.ts` copies them, exactly as laid
 out for the current screen, onto the 3D board, and the camera lands square to it

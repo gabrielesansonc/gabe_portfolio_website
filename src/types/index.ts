@@ -60,7 +60,7 @@ export interface ProjectProps {
   image: string;
   linkPreview?: string;
   linkSource?: string;
-  /** Where the project lives on the desk page: the ball under the desk or the phone on it. */
+  /** Makes it the highlight that pops up over the ball under the desk or the phone on it. Use each spot once; every project is on the cork board either way. */
   deskSpot?: "ball" | "phone";
 }
 

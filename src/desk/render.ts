@@ -191,20 +191,20 @@ export function buildScenes(content: SiteContent): DeskScene[] {
       hold: 0.6 + 0.8 * content.experience.length,
     },
   ];
-  if (groups.ball.length)
-    scenes.push({ id: "projects", label: "Football projects", kind: "screen", steps: groups.ball.length, hold: 0.3 + 0.55 * groups.ball.length });
-  if (groups.phone.length)
-    scenes.push({ id: "finance", label: "Finance projects", kind: "screen", steps: groups.phone.length, hold: 0.3 + 0.55 * groups.phone.length });
-  // The page works out this stop's length from the height of the cards.
-  scenes.push({ id: "more", label: "Everything I have built", kind: "board", steps: 1, hold: 1 });
+  // One highlight each, just a glimpse on the way down: the board has the rest.
+  if (groups.ball.length) scenes.push({ id: "projects", label: "Football", kind: "screen", steps: 1, hold: 0.85 });
+  if (groups.phone.length) scenes.push({ id: "finance", label: "Finance", kind: "screen", steps: 1, hold: 0.85 });
   if (edu.length) scenes.push({ id: "education", label: "Education", kind: "screen", steps: edu.length, hold: 0.3 + 0.6 * edu.length });
+  // Every project, last before contact. The page works out this stop's length from the height of the cards.
+  scenes.push({ id: "more", label: "Everything I have built", kind: "board", steps: 1, hold: 1 });
   scenes.push({ id: "contact", label: "Let's talk", kind: "contact", steps: 1, hold: 0.6 });
   return scenes;
 }
 
+/** The highlight on each desk object: the first project with that `deskSpot`, if any. */
 function groupProjects(projects: ProjectProps[]) {
-  const ball = projects.filter((p) => !p.deskSpot || p.deskSpot === "ball");
-  const phone = projects.filter((p) => p.deskSpot === "phone");
+  const ball = projects.filter((p) => p.deskSpot === "ball").slice(0, 1);
+  const phone = projects.filter((p) => p.deskSpot === "phone").slice(0, 1);
   return { ball, phone };
 }
 
@@ -296,8 +296,7 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
   const navTargets = [
     ["about", "About"],
     ["experience", "Experience"],
-    ["projects", "Projects"],
-    ["more", "All projects"],
+    ["more", "Projects"],
     ["education", "Education"],
     ["contact", "Contact"],
   ].filter(([id]) => has(id));
@@ -309,7 +308,7 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
     <span>${esc(config.author)}</span>
   </a>
   <nav aria-label="Sections"><ul>${navTargets
-    .map(([id, text]) => `<li${id === "more" ? ` class="nav-all"` : ""}><a href="#${id}" data-goto="${id}">${text}</a></li>`)
+    .map(([id, text]) => `<li><a href="#${id}" data-goto="${id}">${text}</a></li>`)
     .join("")}</ul></nav>
   <a class="desk-resume" href="/">3D view</a>
   <div class="desk-progress" aria-hidden="true"><span></span></div>
@@ -421,8 +420,8 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
       ${xpPanel}
       ${ballPanel}
       ${phonePanel}
-      ${boardPanel(boardProjects(content))}
       ${eduPanel}
+      ${boardPanel(boardProjects(content))}
       ${contactPanel}
     </div>
   </div>

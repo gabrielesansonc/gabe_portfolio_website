@@ -367,12 +367,12 @@ export function paintPhone(g: CanvasRenderingContext2D, w: number, h: number, it
   g.fillStyle = "#000";
   rr(g, w / 2 - s * 3, s * 0.7, s * 6, s * 1.7, s * 0.85);
   g.fill();
-  // app header with page dots
+  // app header, with page dots when there's more than one
   g.textBaseline = "alphabetic";
   g.fillStyle = accent;
   g.font = `700 ${s * 0.9}px ${FONT_MONO}`;
   g.fillText("FINANCE", s * 1.4, s * 4.6);
-  for (let i = 0; i < items.length; i++) {
+  for (let i = 0; items.length > 1 && i < items.length; i++) {
     g.fillStyle = i === active ? accent : "rgba(255,255,255,0.3)";
     rr(g, w - s * 1.4 - (items.length - i) * s * 1.5 + s * 0.3, s * 4.0, i === active ? s * 1.2 : s * 0.6, s * 0.6, s * 0.3);
     g.fill();
@@ -434,10 +434,12 @@ export function paintProjectCard(g: CanvasRenderingContext2D, w: number, h: numb
   g.fillStyle = accent;
   g.font = `700 ${w * 0.036}px ${FONT_MONO}`;
   g.fillText(label.toUpperCase(), pad, pad + w * 0.05);
-  g.textAlign = "right";
-  g.fillStyle = "rgba(255,255,255,0.75)";
-  g.fillText(`${String(idx + 1).padStart(2, "0")} / ${String(n).padStart(2, "0")}`, w - pad, pad + w * 0.05);
-  g.textAlign = "left";
+  if (n > 1) {
+    g.textAlign = "right";
+    g.fillStyle = "rgba(255,255,255,0.75)";
+    g.fillText(`${String(idx + 1).padStart(2, "0")} / ${String(n).padStart(2, "0")}`, w - pad, pad + w * 0.05);
+    g.textAlign = "left";
+  }
   const iy = pad + w * 0.09;
   const ih = h * 0.35;
   cover(g, img, pad, iy, w - pad * 2, ih, r * 0.6);

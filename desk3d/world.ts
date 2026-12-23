@@ -1219,7 +1219,8 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       accent: BRAND.orange,
     },
     finance: { focus: phonePos, dir: V(0.057, 1, 0.24).normalize(), halfW: 0.041, halfH: 0.078, via: [V(-0.05, 0.75, 0.9)], accent: BRAND.yellow },
-    // Only the path in; boardPose() works out where the camera lands.
+    // Only the path in from the desk top; from the diplomas travel() backs off
+    // into the room instead. boardPose() works out where the camera lands.
     more: { focus: V(BOARD.x, 1.6, BOARD.z), dir: V(1, 0, 0), halfW: 1, halfH: 1, via: [V(0.12, 1.45, 1.35)], accent: BRAND.yellow },
     education: {
       focus: (diplomaSpots[0] ?? diplomaCenter).clone(),
@@ -1234,7 +1235,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       dir: V(0.32, 0.42, 1).normalize(),
       halfW: 1.05,
       halfH: 0.75,
-      via: [V(0.45, 1.5, 1.5)],
+      // From the board: a straight pull back while turning to face the desk.
       orbit: 0.12,
       accent: BRAND.blue,
     },
@@ -1313,21 +1314,24 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
     };
   }
 
-  /** Coming from the phone on the desk, look up at the board before turning, not down across the floor. */
-  function turnHead(a: Pose, b: Pose, lookUp: boolean, t: number): THREE.Quaternion {
-    if (!lookUp) return quatOf(a).slerp(quatOf(b), t);
+  /** Coming straight from the desk top (no diplomas), look up at the board before turning, not down across the floor. */
+  function turnHead(a: Pose, b: Pose, lookUp: boolean, t: number, arriving: boolean): THREE.Quaternion {
+    // Arriving, the head turns a little ahead of the feet, so the board is in view for most of the move.
+    if (!lookUp) return quatOf(a).slerp(quatOf(b), arriving ? 1 - Math.pow(1 - t, 2) : t);
     const mid = new THREE.Quaternion().setFromRotationMatrix(lookM.lookAt(V(0.1, 1.5, 1.2), V(BOARD.x, 1.62, BOARD.z - 0.5), UP));
     const first = quatOf(a).slerp(mid, t);
     return first.slerp(mid.slerp(quatOf(b), t), t);
   }
 
+  const fromDesk = (i: number) => sceneIds[i] === "finance" || sceneIds[i] === "projects";
   const curveCache = new Map<string, THREE.CatmullRomCurve3>();
   function travel(ia: number, ib: number, t: number, time: number): Pose {
     const a = poseFor(ia, time);
     if (ia === ib || t <= 0) return a;
     const b = poseFor(ib, time);
     if (t >= 1) return b;
-    const via = shotList[ib].via ?? [];
+    // From the diplomas to the board: step back into the room while turning left to the side wall.
+    const via = ib === boardIdx && !fromDesk(ia) ? [a.pos.clone().lerp(b.pos, 0.5).add(V(0.35, 0, 0.35))] : (shotList[ib].via ?? []);
     const key = `${ia}-${ib}`;
     let curve = curveCache.get(key);
     if (!curve) {
@@ -1345,7 +1349,7 @@ export async function createWorld(canvas: HTMLCanvasElement, sceneIds: string[],
       target: a.target.clone().lerp(b.target, tt),
       ox: THREE.MathUtils.lerp(a.ox, b.ox, tt),
       oy: THREE.MathUtils.lerp(a.oy, b.oy, tt),
-      quat: ia === boardIdx || ib === boardIdx ? turnHead(a, b, ib === boardIdx, tt) : undefined,
+      quat: ia === boardIdx || ib === boardIdx ? turnHead(a, b, ib === boardIdx && fromDesk(ia), tt, ib === boardIdx) : undefined,
     };
   }
 

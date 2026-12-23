@@ -78,6 +78,9 @@ export const SITE_CONTENT: SiteContent = {
       ],
     },
   ],
+  // Every project here is pinned to the cork board. `deskSpot` also makes it the
+  // one highlight that pops up over that object while you scroll: one for the
+  // ball under the desk, one for the phone on it.
   projects: [
     {
       name: "World Cup 2026 Montecarlo Simulation",
@@ -87,7 +90,6 @@ export const SITE_CONTENT: SiteContent = {
       linkPreview: "https://world-cup-simulator-nine.vercel.app",
       linkSource: "https://github.com/gabrielesansonc/world_cup_simulator",
       image: "/wc.png",
-      deskSpot: "ball",
     },
     {
       name: "Demystifying xG in Football",
@@ -97,7 +99,6 @@ export const SITE_CONTENT: SiteContent = {
       linkPreview: "https://demistifying-xg-viz.vercel.app",
       linkSource: "https://github.com/gabrielesansonc/demistifying_xg_viz",
       image: "/xg.png",
-      deskSpot: "ball",
     },
     {
       name: "Football Match Outcome Predictor",
@@ -134,7 +135,6 @@ export const SITE_CONTENT: SiteContent = {
       linkPreview: "https://gabrielesansonc.github.io/market_simulation/",
       linkSource: "https://github.com/gabrielesansonc/market_simulation",
       image: "/kalshi.png",
-      deskSpot: "phone",
     },
   ],
   // Pinned to the cork board, followed by the projects above. `tag` is the
