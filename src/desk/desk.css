@@ -685,6 +685,9 @@ body {
   text-align: left;
   cursor: pointer;
 }
+.xp-meta {
+  display: none;
+}
 .xp-company {
   font-family: var(--font-display);
   font-weight: 700;
@@ -1530,8 +1533,8 @@ html.on-board body {
 }
 
 /* ---------- Text view (?read, or no WebGL) ----------
-   One column of plain sections: intro, About, Experience, Projects,
-   Education, Contact. The ball and phone highlights only exist in 3D;
+   One column of plain sections, in markup order: intro, About,
+   Experience, Education, Projects, Contact. The ball and phone highlights only exist in 3D;
    their projects are all in the Projects grid (the board's cards).
    Everything here is scoped to html:not(.desk-js) so the 3D page and the
    board that paint.ts copies are untouched. */
@@ -1583,6 +1586,42 @@ html:not(.desk-js) .desk-resume {
 html:not(.desk-js) .desk-resume:hover {
   background: rgba(255, 255, 255, 0.12);
 }
+/* Phones: name and the 3D view button on one row, all the section links on
+   the next, so none sits under the button. */
+@media (max-width: 619px) {
+  html:not(.desk-js) .desk-nav {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding: 8px var(--read-pad) 4px;
+  }
+  html:not(.desk-js) .desk-brand {
+    display: flex;
+    padding: 0;
+  }
+  html:not(.desk-js) .desk-brand span {
+    display: inline;
+  }
+  html:not(.desk-js) .desk-resume {
+    order: 2;
+    margin-left: auto;
+  }
+  html:not(.desk-js) .desk-nav nav {
+    order: 3;
+    flex: 1 0 100%;
+    margin: 0 -6px;
+  }
+  html:not(.desk-js) .desk-nav ul {
+    justify-content: space-between;
+    padding: 0;
+  }
+  html:not(.desk-js) .desk-nav nav a {
+    padding: 9px 6px;
+    font-size: 13px;
+  }
+  html:not(.desk-js) {
+    scroll-padding-top: 100px;
+  }
+}
 /* The 3D-only highlights have no section here, so no menu entry either. */
 html:not(.desk-js) .desk-nav li:has(> a[href="#projects"]),
 html:not(.desk-js) .desk-nav li:has(> a[href="#finance"]),
@@ -1591,34 +1630,26 @@ html:not(.desk-js) #finance {
   display: none;
 }
 
-/* Sections, in reading order whatever the markup order. */
-html:not(.desk-js) .desk-stage {
-  display: flex;
-  flex-direction: column;
-}
-html:not(.desk-js) #top {
-  order: 1;
-}
+/* Sections follow the markup order, so reading order and screen order match. */
 html:not(.desk-js) #about {
-  order: 2;
   --accent: #2b6af5 !important;
 }
 html:not(.desk-js) #experience {
-  order: 3;
   --accent: #ffe600 !important;
 }
 html:not(.desk-js) #more {
-  order: 4;
   --accent: #ff7400 !important;
 }
 html:not(.desk-js) #education {
-  order: 5;
   --accent: #9fd800 !important;
 }
 html:not(.desk-js) #contact {
-  order: 6;
   --accent: #2b6af5 !important;
   --accent-ink: #fff !important;
+}
+/* The 3D desk's description only makes sense on the 3D page. */
+html:not(.desk-js) .desk-sr {
+  display: none;
 }
 html:not(.desk-js) .desk-panel,
 html:not(.desk-js) .desk-board {
@@ -1635,15 +1666,14 @@ html:not(.desk-js) .desk-panel.desk-hero {
   border-top: 0;
 }
 
-/* Section headings: a small accent label, then the title. */
+/* Section headings: a small accent label, then the title. About and
+   Education have no label, since their titles already say it. */
 html:not(.desk-js) .desk-eyebrow,
 html:not(.desk-js) .desk-chrome {
   display: none;
 }
-html:not(.desk-js) #about::before,
 html:not(.desk-js) #experience::before,
 html:not(.desk-js) #more::before,
-html:not(.desk-js) #education::before,
 html:not(.desk-js) #contact::before {
   display: block;
   margin: 0 0 12px;
@@ -1653,17 +1683,11 @@ html:not(.desk-js) #contact::before {
   text-transform: uppercase;
   color: var(--accent);
 }
-html:not(.desk-js) #about::before {
-  content: "About";
-}
 html:not(.desk-js) #experience::before {
   content: "Experience";
 }
 html:not(.desk-js) #more::before {
   content: "Projects";
-}
-html:not(.desk-js) #education::before {
-  content: "Education";
 }
 html:not(.desk-js) #contact::before {
   content: "Contact";
@@ -1710,7 +1734,6 @@ html:not(.desk-js) #about {
   grid-template-columns: 1fr;
   column-gap: 56px;
 }
-html:not(.desk-js) #about::before,
 html:not(.desk-js) #about .desk-title {
   grid-column: 1 / -1;
 }
@@ -1735,15 +1758,12 @@ html:not(.desk-js) #about .desk-text--muted {
   html:not(.desk-js) #about {
     grid-template-columns: 240px 1fr;
   }
-  html:not(.desk-js) #about::before {
-    grid-row: 1;
-  }
   html:not(.desk-js) #about .desk-title {
-    grid-row: 2;
+    grid-row: 1;
   }
   html:not(.desk-js) .desk-goat {
     grid-column: 1;
-    grid-row: 3 / span 4;
+    grid-row: 2 / span 4;
     width: 100%;
     margin: 0;
   }
@@ -1799,13 +1819,18 @@ html:not(.desk-js) .xp-job::before {
 html:not(.desk-js) .xp-job:first-child::before {
   background: var(--accent);
 }
+/* A real heading per job here; the 3D page's job buttons do nothing in this view. */
 html:not(.desk-js) .xp-head {
+  display: none;
+}
+html:not(.desk-js) .xp-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 10px;
-  padding: 0;
-  cursor: default;
+}
+html:not(.desk-js) .xp-meta > * {
+  margin: 0;
 }
 html:not(.desk-js) .xp-company {
   font-size: 22px;
@@ -1878,9 +1903,20 @@ html:not(.desk-js) .board-count {
 }
 html:not(.desk-js) .board-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
   gap: 20px;
   max-width: none;
+}
+@media (min-width: 620px) {
+  html:not(.desk-js) .board-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1000px) {
+  html:not(.desk-js) .board-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 html:not(.desk-js) .board-cards > li {
   width: auto;
@@ -1967,10 +2003,75 @@ html:not(.desk-js) .desk .board-links .ext {
 }
 html:not(.desk-js) .board-links span {
   min-height: 36px;
-  color: rgba(255, 255, 255, 0.45);
+  color: rgba(255, 255, 255, 0.6);
 }
 html:not(.desk-js) .desk .desk-board a:focus-visible {
   outline-color: var(--accent);
+}
+
+/* A card left alone on the last row turns wide (picture beside the text),
+   so the grid ends flush at every width. */
+@media (min-width: 620px) and (max-width: 999px) {
+  html:not(.desk-js) .board-card:last-child:nth-child(odd) {
+    --img: calc((100% - 20px) / 2);
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: var(--img) minmax(0, 1fr);
+    grid-template-rows: repeat(5, auto) 1fr;
+    align-items: start;
+  }
+  html:not(.desk-js) .desk .board-card:last-child:nth-child(odd) img {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    height: 100%;
+    min-height: 200px;
+    aspect-ratio: auto;
+    border-bottom: 0;
+    border-right: 1px solid var(--line);
+  }
+  html:not(.desk-js) .board-card:last-child:nth-child(odd) > :not(img) {
+    grid-column: 2;
+  }
+  html:not(.desk-js) .board-card:last-child:nth-child(odd) .board-links {
+    grid-row: -2;
+    align-self: end;
+  }
+}
+@media (min-width: 1000px) {
+  html:not(.desk-js) .board-card:last-child:nth-child(3n + 1) {
+    --img: calc((100% - 40px) / 3);
+    grid-column: 1 / -1;
+  }
+  html:not(.desk-js) .board-card:last-child:nth-child(3n + 2) {
+    --img: calc((100% - 20px) / 2);
+    grid-column: span 2;
+  }
+  html:not(.desk-js) .board-card:last-child:nth-child(3n + 1),
+  html:not(.desk-js) .board-card:last-child:nth-child(3n + 2) {
+    display: grid;
+    grid-template-columns: var(--img) minmax(0, 1fr);
+    grid-template-rows: repeat(5, auto) 1fr;
+    align-items: start;
+  }
+  html:not(.desk-js) .desk .board-card:last-child:nth-child(3n + 1) img,
+  html:not(.desk-js) .desk .board-card:last-child:nth-child(3n + 2) img {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    height: 100%;
+    min-height: 200px;
+    aspect-ratio: auto;
+    border-bottom: 0;
+    border-right: 1px solid var(--line);
+  }
+  html:not(.desk-js) .board-card:last-child:nth-child(3n + 1) > :not(img),
+  html:not(.desk-js) .board-card:last-child:nth-child(3n + 2) > :not(img) {
+    grid-column: 2;
+  }
+  html:not(.desk-js) .board-card:last-child:nth-child(3n + 1) .board-links,
+  html:not(.desk-js) .board-card:last-child:nth-child(3n + 2) .board-links {
+    grid-row: -2;
+    align-self: end;
+  }
 }
 
 /* Phones: a compact list, thumbnail beside the title. */
@@ -2030,6 +2131,7 @@ html:not(.desk-js) .desk-edu {
   margin: 0;
 }
 html:not(.desk-js) .desk-edu li {
+  align-content: start;
   gap: 6px;
   padding: 24px;
   border-radius: 16px;
@@ -2063,26 +2165,32 @@ html:not(.desk-js) #contact .desk-title {
   margin-bottom: 14px;
   font-size: clamp(40px, 7vw, 76px);
 }
-html:not(.desk-js) #contact .desk-text {
-  max-width: 52ch;
-  margin-bottom: 28px;
-  font-size: 17px;
-  color: var(--muted);
+/* Just the address: the intro already has a Get in touch button,
+   and About already says the role and city. */
+html:not(.desk-js) #contact .desk-text,
+html:not(.desk-js) #contact .desk-btn {
+  display: none;
 }
 html:not(.desk-js) .desk-mail {
   display: block;
-  margin: 16px 0 0;
-  font-size: 15px;
+  margin: 8px 0 0;
+  font-size: clamp(18px, 2.4vw, 24px);
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }
 html:not(.desk-js) .desk-mail a {
-  color: rgba(255, 255, 255, 0.8);
-  text-underline-offset: 4px;
-  text-decoration-color: rgba(255, 255, 255, 0.3);
+  color: #fff;
+  text-underline-offset: 6px;
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--accent);
+}
+html:not(.desk-js) .desk-mail a:hover {
+  color: #a9c4ff;
 }
 html:not(.desk-js) .desk-social {
   justify-content: flex-start;
   gap: 10px;
-  margin-top: 32px;
+  margin-top: 28px;
 }
 html:not(.desk-js) .desk-social a {
   display: inline-flex;
@@ -2101,5 +2209,5 @@ html:not(.desk-js) .desk-foot {
   margin-top: 64px;
   padding-top: 24px;
   border-top: 1px solid var(--line);
-  color: rgba(255, 255, 255, 0.4);
+  color: rgba(255, 255, 255, 0.6);
 }

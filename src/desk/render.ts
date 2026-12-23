@@ -350,6 +350,8 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
   ${summaryLines.map((l) => `<p class="desk-text desk-text--muted">${esc(l)}</p>`).join("")}
 </section>`;
 
+  // Each job has two heads: .xp-meta (a real heading, shown only in the text view)
+  // and the .xp-head button that picks the job on the 3D page. CSS hides the other one.
   const xpPanel = `
 <section class="desk-panel desk-screen" id="experience" data-scene="experience" style="${style("blue")}" aria-label="Work experience">
   <div class="desk-window">
@@ -361,6 +363,11 @@ export function renderDesk(config: SiteConfig, content: SiteContent): string {
           .map(
             (job, i) => `
         <li class="xp-job desk-step" data-step="${i}">
+          <div class="xp-meta">
+            <h3 class="xp-company">${esc(job.company)}</h3>
+            <p class="xp-role">${esc(job.position)}</p>
+            <p class="xp-dates">${esc(job.startDate)} to ${esc(job.endDate)}</p>
+          </div>
           <button type="button" class="xp-head" data-goto-step="${i}">
             <span class="xp-company">${esc(job.company)}</span>
             <span class="xp-role">${esc(job.position)}</span>
